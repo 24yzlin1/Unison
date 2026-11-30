@@ -1,0 +1,30 @@
+{
+  "name": "unison-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "docs": "tsx src/docs-export.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "12.10.0",
+    "express": "5.0.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "7.6.11",
+    "@types/express": "5.0.0",
+    "@types/node": "20.14.10",
+    "tsx": "4.19.1",
+    "typescript": "5.6.2"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.10.0": true,
+    "esbuild@0.23.1": true
+  }
+}
