@@ -1,9 +1,9 @@
 import { Router, type Request, type Response } from "express";
 import type { DatabaseConnection } from "@/repos/database.js";
-import type { StreamHub } from "@/repos/stream_hub.js";
+import type { StreamHub } from "@/repos/stream-hub.js";
 import type { Page } from "@/types/common.js";
 import type { ConfirmedFrame, HeartbeatResult, LeaveResult, MemberView, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView } from "@/types/room.js";
-import { buildSnapshot, buildStatusView, createRoom, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room_service.js";
+import { buildSnapshot, buildStatusView, createRoom, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room-service.js";
 import { errorHandler, parseStringField, requireHeaderEndpoint, wrapSuccess } from "@/scope/common.js";
 
 interface RouterDependencies {

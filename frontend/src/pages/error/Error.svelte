@@ -3,13 +3,16 @@
 
   import { Button } from "$lib/components/ui/button";
 
-  import ErrorDisplay from "@/common/components/ErrorDisplay.svelte";
+  import ErrorDisplay from "@/common/components/error-display.svelte";
 
   type DemoErrorKind = "notFound" | "identityExpired" | "recordsFailed";
 
   // Demo scenes for layout verification. In production the title and the
   // description come verbatim from the backend envelope, so they stay English.
-  const demoErrorScenes: Record<DemoErrorKind, { title: string; description: string }> = {
+  const demoErrorScenes: Record<
+    DemoErrorKind,
+    { title: string; description: string }
+  > = {
     notFound: {
       title: "404",
       description: "The room does not exist.",

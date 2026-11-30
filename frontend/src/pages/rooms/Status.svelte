@@ -1,6 +1,6 @@
 <script lang="ts">
   import { metadata } from "@/common/stores/metadata.svelte";
-  import RoomSectionDescription from "@/pages/rooms/components/RoomSectionDescription.svelte";
+  import RoomSectionDescription from "@/pages/rooms/components/room-section-description.svelte";
 
   const instanceLabel: string = $derived(
     metadata.instanceIdentifier === "" ? "—" : metadata.instanceIdentifier,

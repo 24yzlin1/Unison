@@ -1,7 +1,7 @@
 import type { DatabaseConnection } from "@/repos/database.js";
 import type { ConfirmedFrame, ConfirmedRecord, HeartbeatResult, LeaveResult, MemberView, RecordRow, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView, VersionLogRow } from "@/types/room.js";
 import type { Page } from "@/types/common.js";
-import { countOnlineMembers, deleteEndpoint, findEndpoint, findRoom, insertEndpoint, insertRoom, listOnlineMembers, listRecords, listVersionLogBetween, updateEndpointHeartbeat } from "@/repos/room_repository.js";
+import { countOnlineMembers, deleteEndpoint, findEndpoint, findRoom, insertEndpoint, insertRoom, listOnlineMembers, listRecords, listVersionLogBetween, updateEndpointHeartbeat } from "@/repos/room-repository.js";
 import { generateIdentifier, invalidRequest, notFound, nowIsoString, unauthorized } from "@/core/common.js";
 
 export interface ServiceContext {

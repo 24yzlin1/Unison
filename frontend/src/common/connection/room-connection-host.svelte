@@ -6,7 +6,7 @@
     connect,
     disconnect,
     roomConnection,
-  } from "@/common/connection/roomConnection.svelte";
+  } from "@/common/connection/room-connection.svelte";
 
   // The host lives in the application shell, not in a room page, so moving
   // between the board, history and status pages never reopens the stream.

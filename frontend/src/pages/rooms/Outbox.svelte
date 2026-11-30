@@ -1,6 +1,6 @@
 <script lang="ts">
   import { outbox } from "@/common/stores/outbox.svelte";
-  import RoomSectionDescription from "@/pages/rooms/components/RoomSectionDescription.svelte";
+  import RoomSectionDescription from "@/pages/rooms/components/room-section-description.svelte";
 </script>
 
 <div class={["flex", "flex-col"]}>

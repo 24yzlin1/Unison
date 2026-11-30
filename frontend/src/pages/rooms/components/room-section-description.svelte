@@ -20,12 +20,14 @@
   > = {
     board: {
       title: "主协同",
-      description: "四端同步的协作现场。逐字内容和确认记录在这里实时更新，也是提问与打断的入口。",
+      description:
+        "四端同步的协作现场。逐字内容和确认记录在这里实时更新，也是提问与打断的入口。",
       icon: RiChat3Line,
     },
     history: {
       title: "正式记录",
-      description: "已确认的记录按版本排列，多端可以同时编辑，冲突由服务端裁决。",
+      description:
+        "已确认的记录按版本排列，多端可以同时编辑，冲突由服务端裁决。",
       icon: RiFileList3Line,
     },
     ask: {
@@ -40,12 +42,14 @@
     },
     status: {
       title: "状态详情",
-      description: "角标五个读数的展开视图，每秒刷新，故障时只有受影响的一端变色。",
+      description:
+        "角标五个读数的展开视图，每秒刷新，故障时只有受影响的一端变色。",
       icon: RiDashboardLine,
     },
     outbox: {
       title: "离线队列",
-      description: "断网期间的操作在本地排队，恢复后按序补发，版本由服务端追平。",
+      description:
+        "断网期间的操作在本地排队，恢复后按序补发，版本由服务端追平。",
       icon: RiInboxLine,
     },
     faults: {
@@ -66,8 +70,14 @@
   {@const SectionIcon = section.icon}
   <div
     class={[
-      "flex", "h-72", "flex-col", "items-center", "justify-center",
-      "gap-2", "px-6", "text-center"
+      "flex",
+      "h-72",
+      "flex-col",
+      "items-center",
+      "justify-center",
+      "gap-2",
+      "px-6",
+      "text-center",
     ]}
   >
     <div class={["size-12"]}>

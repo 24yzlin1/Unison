@@ -3,14 +3,14 @@
 
   import { Button } from "$lib/components/ui/button";
 
-  import { requestJoinRoom } from "@/common/api/roomApi";
-  import { NetworkRequestError } from "@/common/api/restClient";
+  import { requestJoinRoom } from "@/common/api/room-api";
+  import { NetworkRequestError } from "@/common/api/rest-client";
   import {
     hasMultipleInstanceCandidates,
     persistPreferredInstanceBaseUrl,
     resolveEntryInstanceBaseUrl,
   } from "@/common/config/instances";
-  import { seedRoomSnapshot } from "@/common/connection/roomConnection.svelte";
+  import { seedRoomSnapshot } from "@/common/connection/room-connection.svelte";
   import {
     ensureEndpointIdentifier,
     identity,

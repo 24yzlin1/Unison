@@ -1,8 +1,8 @@
-import { RESPONSE_CODE_SUCCESS } from "@/common/api/errorCodes";
+import { RESPONSE_CODE_SUCCESS } from "@/common/api/error-codes";
 import {
   isResponseEnvelope,
   type ResponseEnvelope,
-} from "@/common/api/responseEnvelope";
+} from "@/common/api/response-envelope";
 
 export type HttpMethod = "GET" | "POST";
 

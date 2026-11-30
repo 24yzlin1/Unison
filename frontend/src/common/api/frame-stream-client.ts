@@ -1,4 +1,4 @@
-import { parseFrame, type Frame } from "@/common/api/roomContract";
+import { parseFrame, type Frame } from "@/common/api/room-contract";
 
 // Server-sent event client for the frame stream. The stream is the only
 // endpoint that does not use the response envelope: every data payload is one

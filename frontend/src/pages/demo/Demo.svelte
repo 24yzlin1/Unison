@@ -31,7 +31,7 @@
           "text-sm",
           stepIndex === currentStepIndex
             ? ["font-medium", "text-primary"]
-            : ["text-muted-foreground"]
+            : ["text-muted-foreground"],
         ]}
       >
         {stepIndex + 1}. {scriptStep}

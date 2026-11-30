@@ -1,6 +1,6 @@
 <script lang="ts">
-  import FaultButton from "@/common/components/FaultButton.svelte";
-  import RoomSectionDescription from "@/pages/rooms/components/RoomSectionDescription.svelte";
+  import FaultButton from "@/common/components/fault-button.svelte";
+  import RoomSectionDescription from "@/pages/rooms/components/room-section-description.svelte";
 </script>
 
 <div class={["flex", "flex-col"]}>

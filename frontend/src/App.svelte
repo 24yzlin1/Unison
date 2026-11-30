@@ -12,25 +12,25 @@
   import * as Drawer from "$lib/components/ui/drawer";
   import { RiArrowLeftLine, RiMenu2Line } from "remixicon-svelte";
 
-  import StatusBadge from "@/common/components/StatusBadge.svelte";
-  import RoomConnectionHost from "@/common/connection/RoomConnectionHost.svelte";
+  import StatusBadge from "@/common/components/status-badge.svelte";
+  import RoomConnectionHost from "@/common/connection/room-connection-host.svelte";
   import { identity } from "@/common/stores/identity.svelte";
 
-  import Home from "@/pages/Home.svelte";
-  import Create from "@/pages/entry/Create.svelte";
-  import Join from "@/pages/entry/Join.svelte";
-  import Restore from "@/pages/entry/Restore.svelte";
-  import Demo from "@/pages/demo/Demo.svelte";
-  import Fallback from "@/pages/fallback/Fallback.svelte";
-  import Settings from "@/pages/settings/Settings.svelte";
-  import ErrorPage from "@/pages/error/Error.svelte";
-  import Board from "@/pages/rooms/Board.svelte";
-  import History from "@/pages/rooms/History.svelte";
-  import Ask from "@/pages/rooms/Ask.svelte";
-  import Members from "@/pages/rooms/Members.svelte";
-  import Status from "@/pages/rooms/Status.svelte";
-  import Outbox from "@/pages/rooms/Outbox.svelte";
-  import Faults from "@/pages/rooms/Faults.svelte";
+  import Home from "@/pages/home.svelte";
+  import Create from "@/pages/entry/create.svelte";
+  import Join from "@/pages/entry/join.svelte";
+  import Restore from "@/pages/entry/restore.svelte";
+  import Demo from "@/pages/demo/demo.svelte";
+  import Fallback from "@/pages/fallback/fallback.svelte";
+  import Settings from "@/pages/settings/settings.svelte";
+  import ErrorPage from "@/pages/error/error.svelte";
+  import Board from "@/pages/rooms/board.svelte";
+  import History from "@/pages/rooms/history.svelte";
+  import Ask from "@/pages/rooms/ask.svelte";
+  import Members from "@/pages/rooms/members.svelte";
+  import Status from "@/pages/rooms/status.svelte";
+  import Outbox from "@/pages/rooms/outbox.svelte";
+  import Faults from "@/pages/rooms/faults.svelte";
 
   interface MenuEntry {
     label: string;

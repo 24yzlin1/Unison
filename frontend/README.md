@@ -101,7 +101,8 @@ Static paths are listed before the dynamic room path, so `/rooms/new` and
 ```ts
 import { push } from "svelte-spa-router";
 
-const { params: routeParameters }: { params: Record<string, string> } = $props();
+const { params: routeParameters }: { params: Record<string, string> } =
+  $props();
 
 const roomIdentifier: string = $derived(
   routeParameters["roomIdentifier"] ?? "",

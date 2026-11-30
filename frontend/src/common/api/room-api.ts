@@ -2,19 +2,26 @@ import {
   isConfirmedFramePage,
   isHealthResult,
   isHeartbeatResult,
+  isInterruptResult,
+  isMemberView,
+  isPageOf,
+  isQuestionResult,
   isRoomCreationResult,
   isRoomJoinResult,
   isRoomSnapshot,
   type ConfirmedFrame,
   type HealthResult,
   type HeartbeatResult,
+  type InterruptResult,
+  type MemberView,
   type Page,
+  type QuestionResult,
   type RoomCreationResult,
   type RoomJoinResult,
   type RoomSnapshot,
-} from "@/common/api/roomContract";
-import { requestEnvelope } from "@/common/api/restClient";
-import type { ResponseEnvelope } from "@/common/api/responseEnvelope";
+} from "@/common/api/room-contract";
+import { requestEnvelope } from "@/common/api/rest-client";
+import type { ResponseEnvelope } from "@/common/api/response-envelope";
 
 // Every room request accepts an instance base URL. An empty string means the
 // origin that served this page; an absolute URL targets another instance on the
@@ -160,10 +167,87 @@ export function requestRoomFrames(
   });
 }
 
+function isMemberPage(value: unknown): value is Page<MemberView> {
+  return isPageOf(value, isMemberView);
+}
+
+// GET /api/rooms/:roomIdentifier/members
+export function requestRoomMembers(
+  request: RoomScopedRequest,
+): Promise<ResponseEnvelope<Page<MemberView>>> {
+  return requestEnvelope({
+    url: buildApiUrl(
+      request.instanceBaseUrl,
+      `/api/rooms/${encodeURIComponent(request.roomIdentifier)}/members`,
+    ),
+    method: "GET",
+    endpointIdentifier: request.endpointIdentifier,
+    guardPayload: isMemberPage,
+    ...optionalSignal(request.signal),
+  });
+}
+
+// POST /api/rooms/:roomIdentifier/questions. The generation identifier is the
+// idempotency key: a retry with the same value never starts a second task.
+export interface QuestionRequest extends RoomScopedRequest {
+  content: string;
+  generationIdentifier: string;
+  baseVersion: number;
+}
+
+export function requestQuestion(
+  request: QuestionRequest,
+): Promise<ResponseEnvelope<QuestionResult>> {
+  return requestEnvelope({
+    url: buildApiUrl(
+      request.instanceBaseUrl,
+      `/api/rooms/${encodeURIComponent(request.roomIdentifier)}/questions`,
+    ),
+    method: "POST",
+    endpointIdentifier: request.endpointIdentifier,
+    body: {
+      content: request.content,
+      generationIdentifier: request.generationIdentifier,
+      baseVersion: request.baseVersion,
+    },
+    guardPayload: isQuestionResult,
+    ...optionalSignal(request.signal),
+  });
+}
+
+// POST /api/rooms/:roomIdentifier/interrupt. The service owns the shared
+// boundary; the client never truncates on its own.
+export interface InterruptRequest extends RoomScopedRequest {
+  generationIdentifier: string;
+  baseVersion: number;
+}
+
+export function requestInterrupt(
+  request: InterruptRequest,
+): Promise<ResponseEnvelope<InterruptResult>> {
+  return requestEnvelope({
+    url: buildApiUrl(
+      request.instanceBaseUrl,
+      `/api/rooms/${encodeURIComponent(request.roomIdentifier)}/interrupt`,
+    ),
+    method: "POST",
+    endpointIdentifier: request.endpointIdentifier,
+    body: {
+      generationIdentifier: request.generationIdentifier,
+      baseVersion: request.baseVersion,
+    },
+    guardPayload: isInterruptResult,
+    ...optionalSignal(request.signal),
+  });
+}
+
 // Type-only re-export keeps the page imports short without leaking internals.
 export type {
   HealthResult,
   HeartbeatResult,
+  InterruptResult,
+  MemberView,
+  QuestionResult,
   RoomCreationResult,
   RoomJoinResult,
   RoomSnapshot,

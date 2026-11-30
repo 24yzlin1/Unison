@@ -1,6 +1,6 @@
 import { SvelteMap } from "svelte/reactivity";
 
-import type { DeltaFrame, InterruptFrame } from "@/common/api/roomContract";
+import type { DeltaFrame, InterruptFrame } from "@/common/api/room-contract";
 
 // Pending generation state. This is the temporary layer: it is rendered on
 // screen only and must never enter the confirmed history or take part in

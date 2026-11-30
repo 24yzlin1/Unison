@@ -1,9 +1,9 @@
 import express, { type Express } from "express";
 import { loadConfiguration, type ApplicationConfiguration } from "@/types/config.js";
 import { initializeSchema, openDatabase, type DatabaseConnection } from "@/repos/database.js";
-import { StreamHub } from "@/repos/stream_hub.js";
-import { createRoomRouter } from "@/scope/room_router.js";
-import { createHealthRouter } from "@/scope/health_router.js";
+import { StreamHub } from "@/repos/stream-hub.js";
+import { createRoomRouter } from "@/scope/room-router.js";
+import { createHealthRouter } from "@/scope/health-router.js";
 
 function createApplication(): void {
   const configuration: ApplicationConfiguration = loadConfiguration();

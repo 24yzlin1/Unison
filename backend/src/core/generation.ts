@@ -1,4 +1,4 @@
-import type { ServiceContext } from "@/core/room_service.js";
+import type { ServiceContext } from "@/core/room-service.js";
 import type { ConfirmedRecord } from "@/types/room.js";
 
 export interface GenerationRequest {

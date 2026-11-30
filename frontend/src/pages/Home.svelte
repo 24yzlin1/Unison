@@ -98,11 +98,7 @@
     {/each}
   </div>
   <div class={["flex", "w-full", "justify-center", "gap-2"]}>
-    <Button
-      class={["w-[40%]"]}
-      size="lg"
-      onclick={() => push("/rooms/join")}
-    >
+    <Button class={["w-[40%]"]} size="lg" onclick={() => push("/rooms/join")}>
       立即进房
       <RiArrowRightLine />
     </Button>

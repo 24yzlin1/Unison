@@ -1,15 +1,15 @@
 import {
   openFrameStream,
   type FrameStreamConnection,
-} from "@/common/api/frameStreamClient";
+} from "@/common/api/frame-stream-client";
 import {
   requestHealth,
   requestHeartbeat,
   requestRoomFrames,
   requestRoomSnapshot,
-} from "@/common/api/roomApi";
-import type { Frame, RoomSnapshot } from "@/common/api/roomContract";
-import { NetworkRequestError } from "@/common/api/restClient";
+} from "@/common/api/room-api";
+import type { Frame, RoomSnapshot } from "@/common/api/room-contract";
+import { NetworkRequestError } from "@/common/api/rest-client";
 import {
   getCandidateInstanceBaseUrls,
   hasMultipleInstanceCandidates,
@@ -26,7 +26,7 @@ import {
   resetVersionInbox,
   versionInbox,
   type BackfillRange,
-} from "@/common/connection/versionInbox.svelte";
+} from "@/common/connection/version-inbox.svelte";
 import {
   applyDraftDelta,
   applyDraftInterrupt,

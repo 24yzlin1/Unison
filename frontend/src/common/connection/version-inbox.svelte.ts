@@ -3,7 +3,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type {
   ConfirmedFrame,
   ConfirmedRecord,
-} from "@/common/api/roomContract";
+} from "@/common/api/room-contract";
 import { appendConfirmedRecord } from "@/common/stores/history.svelte";
 import { metadata } from "@/common/stores/metadata.svelte";
 

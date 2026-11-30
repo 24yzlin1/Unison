@@ -3,16 +3,19 @@
 
   import { Button } from "$lib/components/ui/button";
 
+  import FrameStreamPane from "@/common/components/frame-stream-pane.svelte";
+  import RecordList from "@/common/components/record-list.svelte";
+  import SnapshotLoader from "@/common/components/snapshot-loader.svelte";
   import {
     canSwitchInstance,
     reconnectNow,
     roomConnection,
     switchToNextInstance,
-  } from "@/common/connection/roomConnection.svelte";
-  import { versionInbox } from "@/common/connection/versionInbox.svelte";
+  } from "@/common/connection/room-connection.svelte";
+  import { versionInbox } from "@/common/connection/version-inbox.svelte";
   import { draft } from "@/common/stores/draft.svelte";
   import { history } from "@/common/stores/history.svelte";
-  import RoomSectionDescription from "@/pages/rooms/components/RoomSectionDescription.svelte";
+  import RoomSectionDescription from "@/pages/rooms/components/room-section-description.svelte";
 
   const { params: routeParameters }: { params: Record<string, string> } =
     $props();
@@ -79,16 +82,23 @@
 
   <div class={["flex", "flex-col", "gap-2", "px-6"]}>
     <p class={["text-sm", "text-muted-foreground"]}>房间 {roomIdentifier}</p>
-    <p
-      class={[
-        "text-sm",
-        roomConnection.phase === "connected"
-          ? "text-muted-foreground"
-          : "text-destructive",
-      ]}
-    >
-      {connectionLabel}
-    </p>
+
+    {#if roomConnection.phase === "loading"}
+      <SnapshotLoader phase="loading" />
+    {:else if roomConnection.phase === "failed"}
+      <SnapshotLoader phase="error" errorMessage={roomConnection.lastError} />
+    {:else}
+      <p
+        class={[
+          "text-sm",
+          roomConnection.phase === "connected"
+            ? "text-muted-foreground"
+            : "text-destructive",
+        ]}
+      >
+        {connectionLabel}
+      </p>
+    {/if}
 
     {#if roomConnection.phase !== "connected"}
       <div class={["flex", "gap-2"]}>
@@ -114,16 +124,7 @@
     {/if}
   </div>
 
-  <section class={["flex", "flex-col", "gap-2", "px-6"]}>
-    <div class={["flex", "items-baseline", "justify-between"]}>
-      <h2 class={["text-sm", "font-medium"]}>草稿</h2>
-      <span class={["text-xs", "text-muted-foreground"]}>临时</span>
-    </div>
-    <p class={["text-xs", "text-muted-foreground"]}>{draftLabel}</p>
-    <p class={["min-h-16", "whitespace-pre-wrap", "text-sm"]}>
-      {displayedDraftText}
-    </p>
-  </section>
+  <FrameStreamPane text={displayedDraftText} label={draftLabel} />
 
   <section class={["flex", "flex-col", "gap-2", "px-6"]}>
     <div class={["flex", "items-baseline", "justify-between"]}>
@@ -135,14 +136,7 @@
     {#if history.records.length === 0}
       <p class={["text-sm", "text-muted-foreground"]}>暂无记录。</p>
     {:else}
-      <div class={["flex", "flex-col", "gap-1"]}>
-        {#each history.records.slice(-3) as confirmedRecord (confirmedRecord.version)}
-          <p class={["text-sm"]}>
-            版本 {confirmedRecord.version} · {confirmedRecord.authorDisplayName}：
-            {confirmedRecord.content}
-          </p>
-        {/each}
-      </div>
+      <RecordList records={history.records.slice(-3)} />
     {/if}
     <Button
       variant="secondary"

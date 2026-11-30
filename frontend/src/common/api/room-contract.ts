@@ -70,6 +70,20 @@ export interface HealthResult {
   faultInjectionEnabled: boolean;
 }
 
+export interface QuestionResult {
+  accepted: boolean;
+  generationIdentifier: string;
+  baseVersion: number;
+  duplicate: boolean;
+  fallback: boolean;
+}
+
+export interface InterruptResult {
+  interrupted: boolean;
+  boundary: number;
+  version: number;
+}
+
 export interface HeartbeatResult {
   accepted: boolean;
   currentVersion: number;
@@ -308,6 +322,30 @@ export function isHeartbeatResult(value: unknown): value is HeartbeatResult {
     isBoolean(value["accepted"]) &&
     isNumber(value["currentVersion"]) &&
     isString(value["instanceIdentifier"])
+  );
+}
+
+export function isQuestionResult(value: unknown): value is QuestionResult {
+  if (!isUnknownRecord(value)) {
+    return false;
+  }
+  return (
+    isBoolean(value["accepted"]) &&
+    isString(value["generationIdentifier"]) &&
+    isNumber(value["baseVersion"]) &&
+    isBoolean(value["duplicate"]) &&
+    isBoolean(value["fallback"])
+  );
+}
+
+export function isInterruptResult(value: unknown): value is InterruptResult {
+  if (!isUnknownRecord(value)) {
+    return false;
+  }
+  return (
+    isBoolean(value["interrupted"]) &&
+    isNumber(value["boundary"]) &&
+    isNumber(value["version"])
   );
 }
 
