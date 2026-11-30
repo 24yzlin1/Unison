@@ -59,3 +59,14 @@ export function incrementRoomVersion(connection: DatabaseConnection, roomIdentif
   const row = connection.prepare("UPDATE rooms SET current_version = current_version + 1 WHERE identifier = ? RETURNING current_version").get(roomIdentifier) as { current_version: number } | undefined;
   return row?.current_version ?? null;
 }
+
+
+export function listVersionLogGreaterThan(
+  connection: DatabaseConnection,
+  roomIdentifier: string,
+  lastVersion: number,
+): VersionLogRow[] {
+  return connection
+    .prepare("SELECT room_identifier, version, frame_kind, payload_reference, issued_at FROM version_log WHERE room_identifier = ? AND version > ? ORDER BY version")
+    .all(roomIdentifier, lastVersion) as VersionLogRow[];
+}

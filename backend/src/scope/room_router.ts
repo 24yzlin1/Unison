@@ -3,7 +3,7 @@ import type { DatabaseConnection } from "@/repos/database.js";
 import type { StreamHub } from "@/repos/stream_hub.js";
 import type { Page } from "@/types/common.js";
 import type { ConfirmedFrame, HeartbeatResult, LeaveResult, MemberView, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView } from "@/types/room.js";
-import { buildSnapshot, buildStatusView, createRoom, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room_service.js";
+import { buildSnapshot, buildStatusView, buildEchoResult, createRoom, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room_service.js";
 import { errorHandler, parseStringField, requireHeaderEndpoint, wrapSuccess } from "@/scope/common.js";
 
 interface RouterDependencies {
@@ -89,6 +89,17 @@ export function createRoomRouter(dependencies: RouterDependencies): Router {
     wrapSuccess(response, result);
   });
 
+  router.post("/rooms/:roomIdentifier/echo", (request: Request, response: Response): void => {
+    const context = buildContext(dependencies);
+    const endpointIdentifier = requireHeaderEndpoint(request);
+    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
+    requireEndpoint(context, endpointIdentifier, roomIdentifier);
+    
+    const clientNonce = parseStringField(request.body, "clientNonce");
+    const result = buildEchoResult(clientNonce);
+    wrapSuccess(response, result);
+  });
+
   router.get("/rooms/:roomIdentifier/stream", (request: Request, response: Response): void => {
     const endpointIdentifier = String(request.query["endpointIdentifier"] ?? "");
     const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
@@ -100,9 +111,11 @@ export function createRoomRouter(dependencies: RouterDependencies): Router {
     response.setHeader("Connection", "keep-alive");
     response.flushHeaders();
     
-    dependencies.streamHub.register(endpointIdentifier, roomIdentifier, response);
-    
     const snapshot: RoomSnapshot = buildSnapshot(context, roomIdentifier);
+
+    dependencies.streamHub.register(endpointIdentifier, roomIdentifier, response);
+    dependencies.streamHub.setLastSentVersion(endpointIdentifier, snapshot.currentVersion);
+    
     const snapshotData: string = JSON.stringify({
       version: snapshot.currentVersion,
       roomIdentifier: snapshot.roomIdentifier,

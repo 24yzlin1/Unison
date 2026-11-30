@@ -115,3 +115,10 @@ export interface StatusView {
   synchronizationLag: number;
   issuedAt: string;
 }
+
+
+export interface EchoResult {
+  clientNonce: string;
+  serverReceivedAt: string;
+  serverSentAt: string;
+}
