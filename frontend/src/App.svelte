@@ -1,21 +1,36 @@
 <script lang="ts">
   import { ModeWatcher } from "mode-watcher";
-  import { RiArrowLeftLine, RiMenu2Line } from "remixicon-svelte";
+  import Router, {
+    pop,
+    push,
+    router,
+    type RouteDefinition,
+  } from "svelte-spa-router";
 
   import { Button } from "$lib/components/ui/button";
   import * as ButtonGroup from "$lib/components/ui/button-group";
   import * as Drawer from "$lib/components/ui/drawer";
+  import { RiArrowLeftLine, RiMenu2Line } from "remixicon-svelte";
 
   import StatusBadge from "@/common/components/StatusBadge.svelte";
   import RoomConnectionHost from "@/common/connection/RoomConnectionHost.svelte";
-  import RouteView from "@/common/router/RouteView.svelte";
-  import {
-    goBack,
-    navigate,
-    roomPath,
-    router,
-  } from "@/common/router/router.svelte";
   import { identity } from "@/common/stores/identity.svelte";
+
+  import Home from "@/pages/Home.svelte";
+  import Create from "@/pages/entry/Create.svelte";
+  import Join from "@/pages/entry/Join.svelte";
+  import Restore from "@/pages/entry/Restore.svelte";
+  import Demo from "@/pages/demo/Demo.svelte";
+  import Fallback from "@/pages/fallback/Fallback.svelte";
+  import Settings from "@/pages/settings/Settings.svelte";
+  import ErrorPage from "@/pages/error/Error.svelte";
+  import Board from "@/pages/rooms/Board.svelte";
+  import History from "@/pages/rooms/History.svelte";
+  import Ask from "@/pages/rooms/Ask.svelte";
+  import Members from "@/pages/rooms/Members.svelte";
+  import Status from "@/pages/rooms/Status.svelte";
+  import Outbox from "@/pages/rooms/Outbox.svelte";
+  import Faults from "@/pages/rooms/Faults.svelte";
 
   interface MenuEntry {
     label: string;
@@ -29,11 +44,20 @@
 
   let isShowMenu: boolean = $state(false);
 
-  // The room of the active route drives the persistent status badge. Outside
-  // a room route the badge is hidden.
-  const activeRoomIdentifier: string = $derived(
-    router.parameters["roomIdentifier"] ?? "",
-  );
+  // The room of the active route drives the persistent status badge. The entry
+  // paths /rooms/new and /rooms/join are not rooms, so they are filtered out.
+  const activeRoomIdentifier: string = $derived.by(() => {
+    const currentPath: string = router.location.split("?")[0] ?? "";
+    const pathSegments: string[] = currentPath.split("/");
+    if (pathSegments[1] !== "rooms" || pathSegments.length < 3) {
+      return "";
+    }
+    const roomIdentifier: string = pathSegments[2] ?? "";
+    if (roomIdentifier === "new" || roomIdentifier === "join") {
+      return "";
+    }
+    return roomIdentifier;
+  });
 
   // Menu entries point at the active room, then at the last joined room. When
   // neither exists the room group is hidden instead of linking to a dead path.
@@ -46,52 +70,77 @@
   const menuGroups: MenuGroup[] = $derived.by((): MenuGroup[] => {
     const groups: MenuGroup[] = [
       {
-        title: "Navigate",
+        title: "导航",
         entries: [
-          { label: "Home", path: "/" },
-          { label: "Create room", path: "/rooms/new" },
-          { label: "Join room", path: "/rooms/join" },
+          { label: "首页", path: "/" },
+          { label: "创建房间", path: "/rooms/new" },
+          { label: "加入房间", path: "/rooms/join" },
         ],
       },
     ];
 
     if (menuRoomIdentifier !== "") {
       groups.push({
-        title: "Room",
+        title: "房间",
         entries: [
-          { label: "Board", path: roomPath(menuRoomIdentifier) },
-          { label: "History", path: roomPath(menuRoomIdentifier, "history") },
-          { label: "Ask", path: roomPath(menuRoomIdentifier, "ask") },
-          { label: "Members", path: roomPath(menuRoomIdentifier, "members") },
-          { label: "Status", path: roomPath(menuRoomIdentifier, "status") },
-          { label: "Outbox", path: roomPath(menuRoomIdentifier, "outbox") },
-          { label: "Faults", path: roomPath(menuRoomIdentifier, "faults") },
+          { label: "主协同", path: `/rooms/${menuRoomIdentifier}` },
+          {
+            label: "正式记录",
+            path: `/rooms/${menuRoomIdentifier}/history`,
+          },
+          { label: "提问", path: `/rooms/${menuRoomIdentifier}/ask` },
+          { label: "成员", path: `/rooms/${menuRoomIdentifier}/members` },
+          { label: "状态详情", path: `/rooms/${menuRoomIdentifier}/status` },
+          { label: "离线队列", path: `/rooms/${menuRoomIdentifier}/outbox` },
+          { label: "故障注入", path: `/rooms/${menuRoomIdentifier}/faults` },
         ],
       });
     }
 
     groups.push({
-      title: "Tools",
+      title: "工具",
       entries: [
-        { label: "Demo script", path: "/demo" },
-        { label: "Playback", path: "/fallback" },
-        { label: "Settings", path: "/settings" },
-        { label: "Error page", path: "/error" },
+        { label: "演示编排", path: "/demo" },
+        { label: "录屏兜底", path: "/fallback" },
+        { label: "演示设置", path: "/settings" },
+        { label: "错误示例", path: "/error" },
       ],
     });
 
     return groups;
   });
 
+  // Static paths are declared before the dynamic room path so they win the
+  // match. Route paths mirror the pages folder: entry/ for the entry pages,
+  // rooms/ for the in-room views (board, history, ask, members, status,
+  // outbox, faults).
+  const routes: RouteDefinition = {
+    "/": Home,
+    "/rooms/new": Create,
+    "/rooms/join": Join,
+    "/session/restore": Restore,
+    "/demo": Demo,
+    "/fallback": Fallback,
+    "/settings": Settings,
+    "/error": ErrorPage,
+    "/rooms/:roomIdentifier": Board,
+    "/rooms/:roomIdentifier/history": History,
+    "/rooms/:roomIdentifier/ask": Ask,
+    "/rooms/:roomIdentifier/members": Members,
+    "/rooms/:roomIdentifier/status": Status,
+    "/rooms/:roomIdentifier/outbox": Outbox,
+    "/rooms/:roomIdentifier/faults": Faults,
+  };
+
   function openMenuEntry(menuEntry: MenuEntry): void {
     isShowMenu = false;
-    navigate(menuEntry.path);
+    push(menuEntry.path);
   }
 </script>
 
 <ModeWatcher />
 
-<RoomConnectionHost />
+<RoomConnectionHost roomIdentifier={activeRoomIdentifier} />
 
 {#snippet header()}
   <header
@@ -110,18 +159,18 @@
   >
     <div>
       <ButtonGroup.Root>
-        {#if router.path !== "/"}
-          <Button variant="secondary" onclick={goBack} aria-label="Go back">
+        {#if router.location !== "/"}
+          <Button variant="secondary" onclick={pop} aria-label="返回">
             <RiArrowLeftLine />
           </Button>
         {/if}
         <Button
           variant="secondary"
           onclick={() => (isShowMenu = !isShowMenu)}
-          aria-label="Open menu"
+          aria-label="打开菜单"
         >
           <RiMenu2Line />
-          {#if router.path === "/"}
+          {#if router.location === "/"}
             Unison
           {/if}
         </Button>
@@ -136,7 +185,7 @@
 {@render header()}
 
 <main class={["max-w-211", "mx-auto"]}>
-  <RouteView />
+  <Router {routes} />
 </main>
 
 <Drawer.Root bind:open={isShowMenu}>

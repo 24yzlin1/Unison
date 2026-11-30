@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { push } from "svelte-spa-router";
+
   import { Button } from "$lib/components/ui/button";
 
   import { requestCreateRoom } from "@/common/api/roomApi";
@@ -8,7 +10,6 @@
     resolveEntryInstanceBaseUrl,
   } from "@/common/config/instances";
   import { seedRoomSnapshot } from "@/common/connection/roomConnection.svelte";
-  import { navigate } from "@/common/router/router.svelte";
   import {
     ensureEndpointIdentifier,
     identity,
@@ -49,14 +50,14 @@
       persistIdentity();
       persistPreferredInstanceBaseUrl(instanceBaseUrl);
       seedRoomSnapshot(envelope.payload.snapshot);
-      navigate(`/rooms/${envelope.payload.roomIdentifier}`);
+      push(`/rooms/${envelope.payload.roomIdentifier}`);
     } catch (error: unknown) {
       if (error instanceof NetworkRequestError) {
         formMessage = error.message;
         canUseLocalIdentity = import.meta.env.DEV;
         return;
       }
-      formMessage = "The room could not be created.";
+      formMessage = "房间创建失败。";
     } finally {
       isSubmitting = false;
     }
@@ -76,20 +77,20 @@
     identity.roomIdentifier = `local-${crypto.randomUUID().slice(0, 8)}`;
     identity.displayName = normalizedDisplayName;
     persistIdentity();
-    navigate(`/rooms/${identity.roomIdentifier}`);
+    push(`/rooms/${identity.roomIdentifier}`);
   }
 </script>
 
 <div class={["flex", "flex-col", "gap-4", "px-6", "py-8"]}>
   <div class={["flex", "flex-col", "gap-2"]}>
     <label class={["text-sm", "font-medium"]} for="displayNameInput">
-      Display name
+      显示名称
     </label>
     <input
       id="displayNameInput"
       type="text"
       bind:value={displayName}
-      placeholder="A phone"
+      placeholder="手机 A"
       class={[
         "h-10",
         "w-full",
@@ -111,17 +112,16 @@
   {/if}
 
   <Button size="lg" onclick={createRoom} disabled={isSubmitting}>
-    {isSubmitting ? "Creating the room." : "Create room"}
+    {isSubmitting ? "正在创建房间…" : "创建房间"}
   </Button>
 
   {#if canUseLocalIdentity}
     <div class={["flex", "flex-col", "gap-2"]}>
       <Button variant="secondary" onclick={createRoomWithLocalIdentity}>
-        Continue in demo mode
+        以演示模式继续
       </Button>
       <p class={["text-xs", "text-muted-foreground"]}>
-        The service is not available. The room identifier is generated in this
-        browser and the room stays offline until an instance answers.
+        服务不可用。房间号在本浏览器内生成，服务恢复前房间保持离线。
       </p>
     </div>
   {/if}

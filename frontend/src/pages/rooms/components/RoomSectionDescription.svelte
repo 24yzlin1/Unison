@@ -19,38 +19,38 @@
     }
   > = {
     board: {
-      title: "Room board",
-      description: "The shared workspace. Draft frames and confirmed records update here, and asking and interrupting start here.",
+      title: "主协同",
+      description: "四端同步的协作现场。逐字内容和确认记录在这里实时更新，也是提问与打断的入口。",
       icon: RiChat3Line,
     },
     history: {
-      title: "Confirmed history",
-      description: "Confirmed records ordered by server version. Endpoints can edit at the same time; the service decides conflicts.",
+      title: "正式记录",
+      description: "已确认的记录按版本排列，多端可以同时编辑，冲突由服务端裁决。",
       icon: RiFileList3Line,
     },
     ask: {
-      title: "Ask",
-      description: "Full-screen question input. The generation can be interrupted at any time; the input locks after sending.",
+      title: "提问",
+      description: "全屏输入提问，随时可以打断当前生成，发送后自动锁定输入。",
       icon: RiQuestionLine,
     },
     members: {
-      title: "Members",
-      description: "Who is online and which instance they are attached to. Offline members stay listed and greyed out.",
+      title: "成员",
+      description: "查看谁在线、连着哪个实例。离线成员保留条目并标灰。",
       icon: RiTeamLine,
     },
     status: {
-      title: "Status",
-      description: "The expanded view of the five badge readings. It refreshes once per second; only the affected endpoint changes color.",
+      title: "状态详情",
+      description: "角标五个读数的展开视图，每秒刷新，故障时只有受影响的一端变色。",
       icon: RiDashboardLine,
     },
     outbox: {
-      title: "Outbox",
-      description: "Actions queue locally while offline. After recovery they are replayed in order and the version catches up from the service.",
+      title: "离线队列",
+      description: "断网期间的操作在本地排队，恢复后按序补发，版本由服务端追平。",
       icon: RiInboxLine,
     },
     faults: {
-      title: "Fault injection",
-      description: "The four demonstration actions. They only send control commands; the system does not restart.",
+      title: "故障注入",
+      description: "四个演示动作的现场入口，只发控制指令，系统不重启。",
       icon: RiErrorWarningLine,
     },
   };

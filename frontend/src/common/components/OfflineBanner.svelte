@@ -11,6 +11,6 @@
       "bg-destructive", "text-destructive-foreground"
     ]}
   >
-    The connection was lost. Actions are queued locally.
+    连接已断开，操作已在本地排队
   </div>
 {/if}

@@ -36,14 +36,13 @@ src/
 │   ├── components/          shared custom components
 │   ├── config/              instance candidates and endpoint resolution
 │   ├── connection/          room connection manager and its shell host
-│   ├── router/              zero-dependency hash router
 │   ├── stores/              shared runes state (*.svelte.ts)
 │   └── utils/               pure helpers
 ├── lib/components/ui/       generated shadcn-svelte components (never edit)
 ├── pages/                   route pages, grouped by module
 ├── App.svelte               shell: header, menu and the route outlet
 ├── app.css                  Tailwind entry and design tokens
-└── main.ts                  mount point and router start
+└── main.ts                  mount point
 ```
 
 Only `common/stores/` holds cross-page state. `lib/components/ui` is generated
@@ -62,14 +61,9 @@ alias; relative paths such as `../../core` are not allowed.
 
 ## Routing
 
-The router is written in-house under `src/common/router/`. No routing library
-is installed.
-
-| File               | Responsibility                                       |
-| ------------------ | ---------------------------------------------------- |
-| `routes.ts`        | the single route table: path, name, title, component |
-| `router.svelte.ts` | hash listener, path matching, parameters, navigation |
-| `RouteView.svelte` | renders the matched component, or the error page     |
+Routing uses
+[svelte-spa-router](https://github.com/ItalyPaleAle/svelte-spa-router). The
+route table lives in `App.svelte`; pages never parse `window.location`.
 
 Routes are hash based: `#/rooms/ROOM-4821/history`. Refresh works without
 server rewrites because the browser never sends the hash to the server.
@@ -94,10 +88,10 @@ server rewrites because the browser never sends the hash to the server.
 
 ### Adding a route
 
-1. Add one record to `routes` in `routes.ts` and one member to `RouteName`.
-2. Point `component` at the page file and set `requiresIdentity`.
-3. That is all. `RouteView` and the menu pick the route up; unknown paths fall
-   back to the error page with the title `Page not found · Unison`.
+1. Add one entry to `routes` in `App.svelte`.
+2. Import the page component.
+3. That is all. The drawer menu picks the route up; unknown paths fall back to
+   the error page.
 
 Static paths are listed before the dynamic room path, so `/rooms/new` and
 `/rooms/join` are never captured as room identifiers.
@@ -105,25 +99,26 @@ Static paths are listed before the dynamic room path, so `/rooms/new` and
 ### Reading route state
 
 ```ts
-import { navigate, router } from "@/common/router/router.svelte";
+import { push } from "svelte-spa-router";
+
+const { params: routeParameters }: { params: Record<string, string> } = $props();
 
 const roomIdentifier: string = $derived(
-  router.parameters["roomIdentifier"] ?? "",
+  routeParameters["roomIdentifier"] ?? "",
 );
 
-navigate(`/rooms/${roomIdentifier}/history`);
+push(`/rooms/${roomIdentifier}/history`);
 ```
 
-The router exposes `path`, `query`, `routeName` and `parameters`, plus
-`navigate`, `goBack`, `roomPath`, `startRouter` and `stopRouter`. Pages never
-read `window.location` directly.
+Route components receive the matched `params` prop. `push`, `pop` and `replace`
+come from `svelte-spa-router`; `router.location` is the current path.
 
 ### Route guard
 
-Room routes set `requiresIdentity: true`. Without an endpoint identifier the
-router replaces the history entry with `#/rooms/join` and keeps no back entry to
-the guarded page. The guard is a convenience only: the service validates the
-endpoint identity and the room membership on every request.
+`RoomConnectionHost` replaces the history entry with `#/rooms/join` when the
+connection reports `unauthorized`, so no back entry points at the guarded page.
+The guard is a convenience only: the service validates the endpoint identity and
+the room membership on every request.
 
 During W1, before the service is running, the join and create pages offer a
 **development-only** "Continue in demo mode" action. It issues a local endpoint
@@ -159,7 +154,7 @@ the board, history and status pages never reopens the stream.
 
 The exposed state is `phase`, `roomIdentifier`, `instanceIdentifier`,
 `instanceBaseUrl`, `attempt`, `lastConfirmedVersion` and `lastError`. The board
-shows the phase in English and offers `Reconnect` and `Switch instance` when the
+shows the connection phase in Chinese and offers `重连` and `切换实例` when the
 connection is not healthy.
 
 ### Two state layers (M12)
@@ -242,8 +237,8 @@ Rules that are easy to get wrong:
 The exposed state is `lastAppliedVersion`, `bufferedFrameCount`, `gapsDetected`,
 `backfillRequestCount`, `backfillActive`, `lastBackfillFromVersion`,
 `lastBackfillToVersion` and `lastError`. The board shows
-`Version gap detected. The missing frames were requested.` while a range is in
-flight, and the English failure message when a range cannot be loaded. A failed
+`检测到版本缺口，已请求缺失帧。` while a range is in flight, and the failure
+message returned by the service when a range cannot be loaded. A failed
 range leaves the buffered frames in place; reconnecting pulls a fresh snapshot
 and resets the inbox.
 
@@ -290,5 +285,5 @@ version decisions.
   `payload.code`.
 - The SSE stream at `GET /api/rooms/:roomIdentifier/stream` is the only endpoint
   that does not use the envelope.
-- All comments, log lines and user visible strings are English, in the style of
-  the Python standard library.
+- All comments and log lines are English, in the style of the Python standard
+  library. Page copy is Chinese; service error messages stay English.

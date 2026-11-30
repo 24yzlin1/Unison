@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { push } from "svelte-spa-router";
+
   import { Button } from "$lib/components/ui/button";
 
   import ErrorDisplay from "@/common/components/ErrorDisplay.svelte";
-  import { navigate } from "@/common/router/router.svelte";
 
   type DemoErrorKind = "notFound" | "identityExpired" | "recordsFailed";
 
   // Demo scenes for layout verification. In production the title and the
-  // description come verbatim from the backend envelope.
+  // description come verbatim from the backend envelope, so they stay English.
   const demoErrorScenes: Record<DemoErrorKind, { title: string; description: string }> = {
     notFound: {
       title: "404",
@@ -30,9 +31,9 @@
   ];
 
   const demoErrorLabels: Record<DemoErrorKind, string> = {
-    notFound: "Not found",
-    identityExpired: "Identity expired",
-    recordsFailed: "Records failed",
+    notFound: "房间不存在",
+    identityExpired: "端标识失效",
+    recordsFailed: "记录加载失败",
   };
 
   let activeErrorKind: DemoErrorKind = $state("notFound");
@@ -42,11 +43,11 @@
   // The landing page is the single exit for every error scene. Scene 401 also
   // clears the endpoint identity and redirects to the entry page once wired.
   function backToLanding(): void {
-    navigate("/");
+    push("/");
   }
 
   function reloadPage(): void {
-    navigate("/error");
+    push("/error");
   }
 </script>
 

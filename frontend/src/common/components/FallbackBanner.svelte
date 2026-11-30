@@ -6,7 +6,6 @@
 
 {#if mockMode}
   <div class={["px-6", "py-2", "text-center", "text-sm", "bg-muted", "text-muted-foreground"]}>
-    The stream mode is mock. Recorded content is shown separately from live
-    frames.
+    当前为模拟流（录屏兜底），内容与实时帧分开呈现
   </div>
 {/if}

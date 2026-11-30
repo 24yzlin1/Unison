@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { push } from "svelte-spa-router";
+
   import { Button } from "$lib/components/ui/button";
 
   import { roomConnection } from "@/common/connection/roomConnection.svelte";
-  import { navigate, router } from "@/common/router/router.svelte";
   import {
     beginDraftGeneration,
     clearDraft,
@@ -10,8 +11,11 @@
   } from "@/common/stores/draft.svelte";
   import RoomSectionDescription from "@/pages/rooms/components/RoomSectionDescription.svelte";
 
+  const { params: routeParameters }: { params: Record<string, string> } =
+    $props();
+
   const roomIdentifier: string = $derived(
-    router.parameters["roomIdentifier"] ?? "",
+    routeParameters["roomIdentifier"] ?? "",
   );
 
   let questionContent: string = $state("");
@@ -34,7 +38,7 @@
   // clears the temporary layer immediately so the input is usable again.
   function interruptGeneration(): void {
     clearDraft();
-    navigate(`/rooms/${roomIdentifier}`);
+    push(`/rooms/${roomIdentifier}`);
   }
 </script>
 
@@ -44,13 +48,13 @@
   <div class={["flex", "flex-col", "gap-4", "px-6", "pb-8"]}>
     <div class={["flex", "flex-col", "gap-2"]}>
       <label class={["text-sm", "font-medium"]} for="questionInput">
-        Question
+        问题
       </label>
       <textarea
         id="questionInput"
         rows={4}
         bind:value={questionContent}
-        placeholder="Type a question."
+        placeholder="输入问题"
         disabled={draft.inputLocked}
         class={[
           "min-h-24",
@@ -68,18 +72,17 @@
         ]}></textarea>
       {#if draft.inputLocked}
         <p class={["text-xs", "text-muted-foreground"]}>
-          The input is locked while the answer streams. Interrupt to start a new
-          question.
+          回答流式输出期间输入已锁定，打断后可继续提问。
         </p>
       {/if}
     </div>
 
     <Button size="lg" onclick={submitQuestion} disabled={draft.inputLocked}>
-      Send question
+      发送提问
     </Button>
 
     <Button variant="destructive" onclick={interruptGeneration}>
-      Interrupt
+      打断
     </Button>
   </div>
 </div>

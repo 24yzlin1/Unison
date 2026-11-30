@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { push } from "svelte-spa-router";
+
   import { Button } from "$lib/components/ui/button";
 
   import { requestJoinRoom } from "@/common/api/roomApi";
@@ -9,7 +11,6 @@
     resolveEntryInstanceBaseUrl,
   } from "@/common/config/instances";
   import { seedRoomSnapshot } from "@/common/connection/roomConnection.svelte";
-  import { navigate } from "@/common/router/router.svelte";
   import {
     ensureEndpointIdentifier,
     identity,
@@ -70,7 +71,7 @@
       identity.instanceIdentifier = envelope.payload.instanceIdentifier;
       persistPreferredInstanceBaseUrl(instanceBaseUrl);
       seedRoomSnapshot(envelope.payload.snapshot);
-      navigate(`/rooms/${envelope.payload.roomIdentifier}`);
+      push(`/rooms/${envelope.payload.roomIdentifier}`);
     } catch (error: unknown) {
       if (error instanceof NetworkRequestError) {
         formMessage = error.message;
@@ -79,7 +80,7 @@
         canUseLocalIdentity = import.meta.env.DEV;
         return;
       }
-      formMessage = "The room could not be joined.";
+      formMessage = "房间加入失败。";
     } finally {
       isSubmitting = false;
     }
@@ -100,20 +101,20 @@
     identity.roomIdentifier = normalizedRoomIdentifier;
     identity.displayName = normalizedDisplayName;
     persistIdentity();
-    navigate(`/rooms/${normalizedRoomIdentifier}`);
+    push(`/rooms/${normalizedRoomIdentifier}`);
   }
 </script>
 
 <div class={["flex", "flex-col", "gap-4", "px-6", "py-8"]}>
   <div class={["flex", "flex-col", "gap-2"]}>
     <label class={["text-sm", "font-medium"]} for="roomIdentifierInput">
-      Room identifier
+      房间号
     </label>
     <input
       id="roomIdentifierInput"
       type="text"
       bind:value={roomIdentifier}
-      placeholder="ROOM-4821"
+      placeholder="房间号"
       class={[
         "h-10",
         "w-full",
@@ -132,13 +133,13 @@
 
   <div class={["flex", "flex-col", "gap-2"]}>
     <label class={["text-sm", "font-medium"]} for="joinDisplayNameInput">
-      Display name
+      显示名称
     </label>
     <input
       id="joinDisplayNameInput"
       type="text"
       bind:value={displayName}
-      placeholder="A phone"
+      placeholder="手机 A"
       class={[
         "h-10",
         "w-full",
@@ -160,25 +161,23 @@
   {/if}
 
   <Button size="lg" onclick={joinRoom} disabled={isSubmitting}>
-    {isSubmitting ? "Joining the room." : "Join room"}
+    {isSubmitting ? "正在加入房间…" : "加入房间"}
   </Button>
 
   {#if canUseLocalIdentity}
     <div class={["flex", "flex-col", "gap-2"]}>
       <Button variant="secondary" onclick={joinWithLocalIdentity}>
-        Continue in demo mode
+        以演示模式继续
       </Button>
       <p class={["text-xs", "text-muted-foreground"]}>
-        The service is not available. This identity stays in this browser and
-        the room remains offline until an instance answers.
+        服务不可用。该身份保存在本浏览器内，服务恢复前房间保持离线。
       </p>
     </div>
   {/if}
 
   {#if hasMultipleInstanceCandidates()}
     <p class={["text-xs", "text-muted-foreground"]}>
-      Instances are configured in VITE_INSTANCE_URLS. The reconnect path moves
-      to the next one when an instance stops.
+      实例列表由 VITE_INSTANCE_URLS 配置，实例停止后重连路径会切到下一台。
     </p>
   {/if}
 </div>

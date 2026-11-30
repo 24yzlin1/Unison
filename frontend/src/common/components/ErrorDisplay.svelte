@@ -1,15 +1,14 @@
 <script lang="ts">
+  import { pop } from "svelte-spa-router";
   import { RiPlanetLine } from "remixicon-svelte";
 
   import { Button } from "$lib/components/ui/button";
   import * as Empty from "$lib/components/ui/empty";
 
-  import { goBack } from "@/common/router/router.svelte";
-
   const {
-    title = "Something went wrong.",
+    title = "出错了",
     description,
-    backCallback = goBack,
+    backCallback = pop,
     reloadCallback,
   }: {
     title?: string;
@@ -31,10 +30,10 @@
   </Empty.Header>
   <Empty.Content class={["flex-row", "justify-center"]}>
     <Button onclick={backCallback} variant="secondary" class={["w-24"]}>
-      Back
+      返回
     </Button>
     {#if reloadCallback}
-      <Button onclick={reloadCallback} class={["w-24"]}>Reload</Button>
+      <Button onclick={reloadCallback} class={["w-24"]}>刷新</Button>
     {/if}
   </Empty.Content>
 </Empty.Root>

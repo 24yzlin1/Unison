@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { push } from "svelte-spa-router";
+
   import { Button } from "$lib/components/ui/button";
 
   import {
@@ -8,13 +10,15 @@
     switchToNextInstance,
   } from "@/common/connection/roomConnection.svelte";
   import { versionInbox } from "@/common/connection/versionInbox.svelte";
-  import { navigate, roomPath, router } from "@/common/router/router.svelte";
   import { draft } from "@/common/stores/draft.svelte";
   import { history } from "@/common/stores/history.svelte";
   import RoomSectionDescription from "@/pages/rooms/components/RoomSectionDescription.svelte";
 
+  const { params: routeParameters }: { params: Record<string, string> } =
+    $props();
+
   const roomIdentifier: string = $derived(
-    router.parameters["roomIdentifier"] ?? "",
+    routeParameters["roomIdentifier"] ?? "",
   );
 
   // The temporary layer renders either the live text or the frozen boundary
@@ -25,47 +29,48 @@
 
   const draftLabel: string = $derived.by((): string => {
     if (draft.interrupted) {
-      return `The generation was interrupted. The preview stops at boundary ${draft.boundary} and never enters the confirmed history.`;
+      return `生成已打断，预览停在边界 ${draft.boundary}，不会进入正式记录。`;
     }
     if (draft.generationActive) {
-      return `Streaming from version ${draft.baseVersion}. This text is temporary.`;
+      return `正在从版本 ${draft.baseVersion} 开始流式输出，这段文字是临时的。`;
     }
-    return "No live draft.";
+    return "暂无实时草稿。";
   });
 
+  // Backend failures keep the message returned by the service in English.
   const connectionLabel: string = $derived.by((): string => {
     switch (roomConnection.phase) {
       case "connected":
         return roomConnection.instanceIdentifier === ""
-          ? "Connected to the service."
-          : `Connected to instance ${roomConnection.instanceIdentifier}.`;
+          ? "已连接服务。"
+          : `已连接实例 ${roomConnection.instanceIdentifier}。`;
       case "loading":
-        return "Loading the room snapshot.";
+        return "正在加载房间快照。";
       case "reconnecting":
-        return "Reconnecting to the service.";
+        return "正在重连服务。";
       case "offline":
-        return "The connection was lost. Actions are queued locally.";
+        return "连接已断开，操作已在本地排队。";
       case "unauthorized":
-        return "The endpoint identity is missing or has expired.";
+        return "端标识缺失或已失效。";
       case "failed":
         return roomConnection.lastError === ""
-          ? "The room could not be loaded."
+          ? "房间加载失败。"
           : roomConnection.lastError;
       default:
-        return "Connecting to the service.";
+        return "正在连接服务。";
     }
   });
 
   function openAskPage(): void {
-    navigate(roomPath(roomIdentifier, "ask"));
+    push(`/rooms/${roomIdentifier}/ask`);
   }
 
   function openHistoryPage(): void {
-    navigate(roomPath(roomIdentifier, "history"));
+    push(`/rooms/${roomIdentifier}/history`);
   }
 
   function openMembersPage(): void {
-    navigate(roomPath(roomIdentifier, "members"));
+    push(`/rooms/${roomIdentifier}/members`);
   }
 </script>
 
@@ -73,7 +78,7 @@
   <RoomSectionDescription category="board" />
 
   <div class={["flex", "flex-col", "gap-2", "px-6"]}>
-    <p class={["text-sm", "text-muted-foreground"]}>Room {roomIdentifier}</p>
+    <p class={["text-sm", "text-muted-foreground"]}>房间 {roomIdentifier}</p>
     <p
       class={[
         "text-sm",
@@ -88,11 +93,11 @@
     {#if roomConnection.phase !== "connected"}
       <div class={["flex", "gap-2"]}>
         <Button variant="secondary" size="sm" onclick={reconnectNow}>
-          Reconnect
+          重连
         </Button>
         {#if canSwitchInstance()}
           <Button variant="secondary" size="sm" onclick={switchToNextInstance}>
-            Switch instance
+            切换实例
           </Button>
         {/if}
       </div>
@@ -100,7 +105,7 @@
 
     {#if versionInbox.backfillActive}
       <p class={["text-xs", "text-muted-foreground"]}>
-        Version gap detected. The missing frames were requested. ({versionInbox.lastBackfillFromVersion}–{versionInbox.lastBackfillToVersion})
+        检测到版本缺口，已请求缺失帧。（{versionInbox.lastBackfillFromVersion}–{versionInbox.lastBackfillToVersion}）
       </p>
     {:else if versionInbox.lastError !== ""}
       <p class={["text-xs", "text-destructive"]}>
@@ -111,8 +116,8 @@
 
   <section class={["flex", "flex-col", "gap-2", "px-6"]}>
     <div class={["flex", "items-baseline", "justify-between"]}>
-      <h2 class={["text-sm", "font-medium"]}>Draft</h2>
-      <span class={["text-xs", "text-muted-foreground"]}>Temporary</span>
+      <h2 class={["text-sm", "font-medium"]}>草稿</h2>
+      <span class={["text-xs", "text-muted-foreground"]}>临时</span>
     </div>
     <p class={["text-xs", "text-muted-foreground"]}>{draftLabel}</p>
     <p class={["min-h-16", "whitespace-pre-wrap", "text-sm"]}>
@@ -122,18 +127,18 @@
 
   <section class={["flex", "flex-col", "gap-2", "px-6"]}>
     <div class={["flex", "items-baseline", "justify-between"]}>
-      <h2 class={["text-sm", "font-medium"]}>Confirmed history</h2>
+      <h2 class={["text-sm", "font-medium"]}>正式记录</h2>
       <span class={["text-xs", "text-muted-foreground"]}>
-        {history.records.length} records
+        {history.records.length} 条记录
       </span>
     </div>
     {#if history.records.length === 0}
-      <p class={["text-sm", "text-muted-foreground"]}>No records yet.</p>
+      <p class={["text-sm", "text-muted-foreground"]}>暂无记录。</p>
     {:else}
       <div class={["flex", "flex-col", "gap-1"]}>
         {#each history.records.slice(-3) as confirmedRecord (confirmedRecord.version)}
           <p class={["text-sm"]}>
-            Version {confirmedRecord.version} · {confirmedRecord.authorDisplayName}:
+            版本 {confirmedRecord.version} · {confirmedRecord.authorDisplayName}：
             {confirmedRecord.content}
           </p>
         {/each}
@@ -144,12 +149,12 @@
       class={["self-start"]}
       onclick={openHistoryPage}
     >
-      Open confirmed history
+      查看正式记录
     </Button>
   </section>
 
   <div class={["flex", "flex-col", "gap-2", "px-6"]}>
-    <Button size="lg" onclick={openAskPage}>Ask</Button>
-    <Button variant="secondary" onclick={openMembersPage}>Members</Button>
+    <Button size="lg" onclick={openAskPage}>提问</Button>
+    <Button variant="secondary" onclick={openMembersPage}>成员</Button>
   </div>
 </div>
