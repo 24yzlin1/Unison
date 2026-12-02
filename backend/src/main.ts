@@ -10,6 +10,7 @@ function createApplication(): void {
   const connection: DatabaseConnection = openDatabase(configuration.databasePath);
   initializeSchema(connection);
   const streamHub: StreamHub = new StreamHub();
+  streamHub.startPolling(connection);
   const streamMode: "live" | "mock" = configuration.mockStreamEnabled ? "mock" : "live";
   const application: Express = express();
   

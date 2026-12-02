@@ -3,8 +3,9 @@ import type { DatabaseConnection } from "@/repos/database.js";
 import type { StreamHub } from "@/repos/stream-hub.js";
 import type { Page } from "@/types/common.js";
 import type { ConfirmedFrame, HeartbeatResult, LeaveResult, MemberView, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView } from "@/types/room.js";
-import { buildSnapshot, buildStatusView, createRoom, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room-service.js";
+import { buildSnapshot, buildStatusView, createRoom, echoRtt, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room-service.js";
 import { errorHandler, parseStringField, requireHeaderEndpoint, wrapSuccess } from "@/scope/common.js";
+import { findRoom } from "@/repos/room-repository.js";
 
 interface RouterDependencies {
   connection: DatabaseConnection;
@@ -89,6 +90,15 @@ export function createRoomRouter(dependencies: RouterDependencies): Router {
     wrapSuccess(response, result);
   });
 
+    router.post("/rooms/:roomIdentifier/echo", (request: Request, response: Response): void => {
+    const context = buildContext(dependencies);
+    const endpointIdentifier = requireHeaderEndpoint(request);
+    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
+    requireEndpoint(context, endpointIdentifier, roomIdentifier);
+    const clientNonce = parseStringField(request.body, "clientNonce");
+    wrapSuccess(response, echoRtt(context, clientNonce));
+  });
+
   router.get("/rooms/:roomIdentifier/stream", (request: Request, response: Response): void => {
     const endpointIdentifier = String(request.query["endpointIdentifier"] ?? "");
     const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
@@ -99,9 +109,24 @@ export function createRoomRouter(dependencies: RouterDependencies): Router {
     response.setHeader("Cache-Control", "no-cache");
     response.setHeader("Connection", "keep-alive");
     response.flushHeaders();
+
+    // 检查 Last-Event-ID 进行断线重连的缺失帧补发
+    const lastEventId: string | undefined = request.header("Last-Event-ID");
+    const lastConfirmedVersion: number = lastEventId ? Number.parseInt(lastEventId, 10) : 0;
+
+    if (lastConfirmedVersion > 0) {
+      const room = findRoom(context.connection, roomIdentifier);
+      if (room !== null && room.current_version > lastConfirmedVersion) {
+        const page: Page<ConfirmedFrame> = fetchFrames(context, roomIdentifier, lastConfirmedVersion + 1, room.current_version);
+        for (const frame of page.items) {
+          response.write(`event: ${frame.frameKind}\n`);
+          response.write(`data: ${JSON.stringify(frame)}\n\n`);
+        }
+      }
+    }
     
     dependencies.streamHub.register(endpointIdentifier, roomIdentifier, response);
-    
+
     const snapshot: RoomSnapshot = buildSnapshot(context, roomIdentifier);
     const snapshotData: string = JSON.stringify({
       version: snapshot.currentVersion,

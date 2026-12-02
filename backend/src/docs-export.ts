@@ -17,6 +17,7 @@ const endpoints: EndpointDescription[] = [
   { method: "GET", path: "/api/rooms/:roomIdentifier/snapshot", identity: "endpoint", responseType: "RoomSnapshot" },
   { method: "GET", path: "/api/rooms/:roomIdentifier/frames", identity: "endpoint", responseType: "Page<ConfirmedFrame>" },
   { method: "GET", path: "/api/rooms/:roomIdentifier/status", identity: "endpoint", responseType: "StatusView" },
+  { method: "POST", path: "/api/rooms/:roomIdentifier/echo", identity: "endpoint", responseType: "EchoResult" },
   { method: "GET", path: "/api/rooms/:roomIdentifier/stream", identity: "endpoint", responseType: "SSE" },
   { method: "GET", path: "/api/health", identity: "public", responseType: "HealthResult" },
 ];

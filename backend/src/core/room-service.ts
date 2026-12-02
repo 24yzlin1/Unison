@@ -1,5 +1,5 @@
 import type { DatabaseConnection } from "@/repos/database.js";
-import type { ConfirmedFrame, ConfirmedRecord, HeartbeatResult, LeaveResult, MemberView, RecordRow, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView, VersionLogRow } from "@/types/room.js";
+import type { ConfirmedFrame, ConfirmedRecord,EchoResult,HeartbeatResult, LeaveResult, MemberView, RecordRow, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView, VersionLogRow } from "@/types/room.js";
 import type { Page } from "@/types/common.js";
 import { countOnlineMembers, deleteEndpoint, findEndpoint, findRoom, insertEndpoint, insertRoom, listOnlineMembers, listRecords, listVersionLogBetween, updateEndpointHeartbeat } from "@/repos/room-repository.js";
 import { generateIdentifier, invalidRequest, notFound, nowIsoString, unauthorized } from "@/core/common.js";
@@ -102,4 +102,10 @@ export function buildStatusView(context: ServiceContext, roomIdentifier: string,
   if (room === null) throw notFound("The room does not exist.");
   const onlineCount = countOnlineMembers(context.connection, roomIdentifier);
   return { instanceIdentifier: context.instanceIdentifier, onlineEndpointCount: onlineCount, roundTripTimeMilliseconds, currentVersion: room.current_version, synchronizationLag: 0, issuedAt: nowIsoString() };
+}
+
+export function echoRtt(context: ServiceContext, clientNonce: string): EchoResult {
+  const serverReceivedAt: string = nowIsoString();
+  const serverSentAt: string = nowIsoString();
+  return { clientNonce, serverReceivedAt, serverSentAt };
 }
