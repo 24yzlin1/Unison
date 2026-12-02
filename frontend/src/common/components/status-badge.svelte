@@ -65,16 +65,15 @@
   }
 
   // One timer owns every reading. It restarts only when the instance, the
-  // endpoint identity, the room or the connection phase changes.
+  // endpoint identity, the room or the connection phase changes. An empty base
+  // URL means the page origin (the Vite proxy or a same-origin production
+  // deployment), which is the normal single-instance setup, not a missing
+  // configuration.
   $effect(() => {
     const instanceBaseUrl: string = roomConnection.instanceBaseUrl;
     const endpointIdentifier: string = identity.endpointIdentifier;
     const phase: ConnectionPhase = roomConnection.phase;
-    if (
-      phase !== "connected" ||
-      instanceBaseUrl === "" ||
-      endpointIdentifier === ""
-    ) {
+    if (phase !== "connected" || endpointIdentifier === "") {
       return;
     }
 
