@@ -66,6 +66,11 @@ process, and none of them touches the adjudication path. A second call of the
 same one-shot action answers `409`; latency is a tunable value and may be sent
 again.
 
+The router is not registered in `src/main.ts` by this branch: that entry point
+belongs to the backend owner. The exact patch to paste is in
+[`docs/fault-mounting.md`](docs/fault-mounting.md); until it lands, the four
+actions answer `404` while everything else works.
+
 ## Concurrency checks
 
 ```bash
