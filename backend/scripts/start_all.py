@@ -26,7 +26,7 @@ from typing import Any
 DEFAULT_INSTANCE_COUNT: int = 3
 DEFAULT_BASE_PORT: int = 3000
 DEFAULT_HOST: str = "0.0.0.0"
-DEFAULT_DATABASE_PATH: str = "./data/unison.sqlite"
+DEFAULT_DATABASE_PATH: str = "./.data/unison.sqlite"
 HEALTH_TIMEOUT_SECONDS: float = 40.0
 HEALTH_POLL_INTERVAL_SECONDS: float = 0.4
 

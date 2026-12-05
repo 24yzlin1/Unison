@@ -23,6 +23,10 @@ The server creates the SQLite file and its parent directory on startup. A
 missing `MODEL_API_KEY` or `DATABASE_PATH` stops the process with an explicit
 message instead of failing later on the first request.
 
+`.env` is a local file: `src/types/config.ts` reads it from the working
+directory, and the repository ignore list does not cover it, so keep it out of
+any commit.
+
 ## Several instances on one machine
 
 ```bash
@@ -30,14 +34,18 @@ python scripts/start_all.py --instances 3 --base-port 3000 --mock
 ```
 
 Every instance listens on its own port, carries its own identity, and shares one
-database. The launcher writes `data/instances/<instanceIdentifier>.pid` so that
+database. The launcher writes `.data/instances/<instanceIdentifier>.pid` so that
 fault injection can stop an instance the request did not reach. Press Ctrl+C to
 stop all of them at once.
+
+`DATA`/`.data` is used for the default database path on purpose: `backend/.gitignore`
+already ignores `.data`, so the tooling needs no new ignore rule in a file other
+owners also edit.
 
 ## Seed data
 
 ```bash
-python scripts/seed.py --database ./data/unison.sqlite
+python scripts/seed.py --database ./.data/unison.sqlite
 ```
 
 The schema belongs to `src/repos/database.ts` alone. The seed script only

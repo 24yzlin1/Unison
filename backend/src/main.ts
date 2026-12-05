@@ -39,6 +39,13 @@ function createApplication(): void {
     }),
   );
   
+  // Injected latency runs ahead of the room routes so it costs real round-trip
+  // time on status reads. The synchronization lag stays on the endpoint side.
+  application.use("/api", async (request: express.Request, _response: express.Response, next: express.NextFunction): Promise<void> => {
+    if (request.path.endsWith("/status")) await faultController.delayBeforeResponse();
+    next();
+  });
+
   application.use(
     "/api",
     createRoomRouter({
@@ -46,7 +53,6 @@ function createApplication(): void {
       instanceIdentifier: configuration.instanceIdentifier,
       streamMode,
       streamHub,
-      faultController,
     }),
   );
 

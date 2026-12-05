@@ -40,7 +40,7 @@ DEMO_RECORDS: tuple[tuple[str, str, str], ...] = (
     ),
 )
 
-DEFAULT_DATABASE_PATH: str = "./data/unison.sqlite"
+DEFAULT_DATABASE_PATH: str = "./.data/unison.sqlite"
 
 
 def parse_arguments() -> Path:

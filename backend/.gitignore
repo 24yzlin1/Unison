@@ -13,15 +13,6 @@ dist-ssr
 .data
 *.local
 
-# Local configuration and runtime state. The SQLite file and the launcher
-# process identifiers must stay on the machine that runs the demo.
-.env
-data/
-
-# Python bytecode from the tooling scripts.
-__pycache__/
-*.pyc
-
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
