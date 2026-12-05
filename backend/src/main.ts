@@ -1,9 +1,12 @@
 import express, { type Express } from "express";
+import { dirname, resolve } from "node:path";
 import { loadConfiguration, type ApplicationConfiguration } from "@/types/config.js";
 import { initializeSchema, openDatabase, type DatabaseConnection } from "@/repos/database.js";
 import { StreamHub } from "@/repos/stream-hub.js";
+import { FaultController } from "@/core/fault-injection.js";
 import { createRoomRouter } from "@/scope/room-router.js";
 import { createHealthRouter } from "@/scope/health-router.js";
+import { createFaultsRouter } from "@/scope/faults-router.js";
 
 function createApplication(): void {
   const configuration: ApplicationConfiguration = loadConfiguration();
@@ -12,6 +15,17 @@ function createApplication(): void {
   const streamHub: StreamHub = new StreamHub();
   streamHub.startPolling(connection);
   const streamMode: "live" | "mock" = configuration.mockStreamEnabled ? "mock" : "live";
+
+  // The launcher records one process identifier file per instance next to the
+  // database file, so a fault can stop an instance this process does not own.
+  const instanceDirectoryPath: string = resolve(dirname(configuration.databasePath), "instances");
+  const faultController: FaultController = new FaultController({
+    connection,
+    instanceIdentifier: configuration.instanceIdentifier,
+    faultInjectionEnabled: configuration.faultInjectionEnabled,
+    instanceDirectoryPath,
+  });
+
   const application: Express = express();
   
   application.use(express.json({ limit: "1mb" }));
@@ -32,7 +46,13 @@ function createApplication(): void {
       instanceIdentifier: configuration.instanceIdentifier,
       streamMode,
       streamHub,
+      faultController,
     }),
+  );
+
+  application.use(
+    "/api",
+    createFaultsRouter({ faultController }),
   );
   
   application.listen(configuration.port, configuration.host, (): void => {

@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import type { DatabaseConnection } from "@/repos/database.js";
 import type { StreamHub } from "@/repos/stream-hub.js";
+import type { FaultController } from "@/core/fault-injection.js";
 import type { Page } from "@/types/common.js";
 import type { ConfirmedFrame, HeartbeatResult, LeaveResult, MemberView, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView } from "@/types/room.js";
 import { buildSnapshot, buildStatusView, createRoom, echoRtt, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room-service.js";
@@ -12,6 +13,7 @@ interface RouterDependencies {
   instanceIdentifier: string;
   streamMode: "live" | "mock";
   streamHub: StreamHub;
+  faultController: FaultController;
 }
 
 function buildContext(dependencies: RouterDependencies): ServiceContext {
@@ -81,11 +83,15 @@ export function createRoomRouter(dependencies: RouterDependencies): Router {
     wrapSuccess(response, result);
   });
 
-  router.get("/rooms/:roomIdentifier/status", (request: Request, response: Response): void => {
+  // The injected latency is applied before the answer is written, so a fault
+  // shows up as a real round-trip cost instead of a synthetic reading. The
+  // synchronization lag stays on the endpoint side by contract.
+  router.get("/rooms/:roomIdentifier/status", async (request: Request, response: Response): Promise<void> => {
     const context = buildContext(dependencies);
     const endpointIdentifier = requireHeaderEndpoint(request);
     const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
     requireEndpoint(context, endpointIdentifier, roomIdentifier);
+    await dependencies.faultController.delayBeforeResponse();
     const result: StatusView = buildStatusView(context, roomIdentifier, 0);
     wrapSuccess(response, result);
   });
