@@ -58,3 +58,16 @@ export interface GenerationDraft {
   content: string;
   maximumSequenceNumber: number;
 }
+
+// What the takeover scanner hands over once it has won a task. The fields mirror the
+// scanner's own candidate type instead of importing it, because the two modules must stay
+// independent: the scanner may not import the generation layer, and the generation layer
+// may not import the scanner. A rename on either side then shows up as a type error at the
+// single construction point in main.ts, which is where the seam belongs.
+export interface TakenOverGenerationCandidate {
+  generationIdentifier: string;
+  roomIdentifier: string;
+  previousHolderIdentifier: string;
+  baseVersion: number;
+  lastHeartbeatAt: string;
+}

@@ -199,6 +199,18 @@ export function readMaximumStreamChunkRow(connection: DatabaseConnection): numbe
   return maximumRowIdentifier === null ? 0 : maximumRowIdentifier;
 }
 
+// The highest sequence number written for one generation. A late writer continues the
+// numbering from here, so it never reuses a number that already belongs to a chunk.
+export function readMaximumStreamChunkSequence(connection: DatabaseConnection, generationIdentifier: string): number {
+  const value: unknown = connection
+    .prepare("SELECT COALESCE(MAX(sequence_number), 0) AS maximum_sequence_number FROM stream_chunks WHERE generation_identifier = ?")
+    .get(generationIdentifier);
+  const source: Record<string, unknown> | null = asRecord(value);
+  if (source === null) return 0;
+  const maximumSequenceNumber: number | null = readNumber(source, "maximum_sequence_number");
+  return maximumSequenceNumber === null ? 0 : maximumSequenceNumber;
+}
+
 // Join the buffered chunks of one generation back into the text that will be confirmed.
 export function readGenerationContent(connection: DatabaseConnection, generationIdentifier: string): string {
   const rows: unknown = connection
