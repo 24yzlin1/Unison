@@ -51,3 +51,10 @@ export interface StreamModeResult {
   streamMode: StreamMode;
   previousStreamMode: StreamMode;
 }
+
+// The aggregated text of one generation, read in a single query so the text and
+// the sequence number describe the same set of chunks.
+export interface GenerationDraft {
+  content: string;
+  maximumSequenceNumber: number;
+}

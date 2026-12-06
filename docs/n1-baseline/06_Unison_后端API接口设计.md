@@ -239,7 +239,7 @@ interface Page<TItem> {
 
 - **响应 `payload`**：`StatusView`
 - **`StatusView`**：`instanceIdentifier: string`、`onlineEndpointCount: number`、`roundTripTimeMilliseconds: number`、`currentVersion: number`、`synchronizationLag: number`、`issuedAt: string`
-- **行为**：`synchronizationLag = currentVersion - 本端已确认版本`；数值全部服务端计算，1 秒刷新；并发拉高时抬升，加实例后回落。
+- **行为**：RTT 与 lag 都由端侧计算。RTT 用端侧 NTP 式：端侧记录发出 echo 的 `t1` 与收到响应的 `t4`，服务端只回 `serverReceivedAt`（`t2`）与 `serverSentAt`（`t3`），`roundTripTimeMilliseconds = max((t4 - t1) - (t3 - t2), 0)`；不拿端时钟排帧序。`synchronizationLag = max(currentVersion - 本端已确认版本, 0)`，由端侧版本收件箱计算。`StatusView` 中的 `roundTripTimeMilliseconds` 与 `synchronizationLag` 保留为兼容读数，不作为判定依据。
 - **错误**：`401`、`404`
 - **对应页面**：`StatusPage`、`RoomBoardPage`
 
