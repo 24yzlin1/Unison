@@ -15,8 +15,10 @@
   import FallbackBanner from "@/common/components/fallback-banner.svelte";
   import OfflineBanner from "@/common/components/offline-banner.svelte";
   import StatusBadge from "@/common/components/status-badge.svelte";
+  import VersionGapNotice from "@/common/components/version-gap-notice.svelte";
   import RoomConnectionHost from "@/common/connection/room-connection-host.svelte";
   import { roomConnection } from "@/common/connection/room-connection.svelte";
+  import { versionInbox } from "@/common/connection/version-inbox.svelte";
   import { identity } from "@/common/stores/identity.svelte";
   import { metadata } from "@/common/stores/metadata.svelte";
 
@@ -197,12 +199,19 @@
 
 {@render header()}
 
-<!-- The single mount point for the persistent banners. The version gap notice
-     is still missing: it needs a component that does not exist yet. -->
+<!-- The single mount point for the persistent banners. Each one reads the
+     state its own layer owns: connection phase, stream mode, version inbox. -->
 
 <OfflineBanner offline={isOffline} />
 
 <FallbackBanner mockMode={isMockStream} />
+
+<VersionGapNotice
+  active={versionInbox.backfillActive}
+  fromVersion={versionInbox.lastBackfillFromVersion}
+  toVersion={versionInbox.lastBackfillToVersion}
+  errorMessage={versionInbox.lastError}
+/>
 
 <main class={["max-w-211", "mx-auto"]}>
   <Router {routes} />
