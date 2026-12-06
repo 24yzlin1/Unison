@@ -55,7 +55,7 @@ import { finalizeTakenOverGeneration } from "@/core/generation.js"; // B2 提供
 约束只有两条：
 
 1. **心跳必须先于扫描启动**。扫描第一次执行时若本实例还没登记心跳，它可能把自己刚接手的任务再判一次过期。`start()` 会立刻打一拍，所以这一条照上面顺序写就成立。
-2. **`leaseMilliseconds` 必须严格大于 `intervalMilliseconds`**。默认 2000 / 1000 留了一整拍容错；把两个数写成相等会让正常生成随机被接管。
+2. **`leaseMilliseconds` 必须严格大于 `intervalMilliseconds`**。默认 2000 / 1000 留了一整拍容错；把两个数写成相等会让正常生成随机被接管。`scripts/start_all.py` 对这两个参数做了互检，`--lease-ms` 不大于 `--heartbeat-ms` 时直接拒绝启动并说明原因。
 
 `start()` 里的定时器都调了 `unref()`，不会拖住进程退出；不需要 `stop()`，进程结束即停。
 

@@ -84,7 +84,7 @@ def parse_arguments() -> LaunchOptions:
         help="Interval between two liveness beats, in milliseconds.",
     )
     parsed: dict[str, Any] = vars(parser.parse_args())
-    return LaunchOptions(
+    options: LaunchOptions = LaunchOptions(
         instance_count=read_integer_option(parsed, "instances"),
         base_port=read_integer_option(parsed, "base_port"),
         host=read_string_option(parsed, "host"),
@@ -93,6 +93,15 @@ def parse_arguments() -> LaunchOptions:
         takeover_lease_milliseconds=read_integer_option(parsed, "lease_ms"),
         heartbeat_interval_milliseconds=read_integer_option(parsed, "heartbeat_ms"),
     )
+    # A lease that is not longer than the beat makes a healthy generation look
+    # dead between two beats, which is the one way this path can misbehave.
+    if options.takeover_lease_milliseconds <= options.heartbeat_interval_milliseconds:
+        raise SystemExit(
+            "The lease must be longer than the heartbeat interval, "
+            f"got --lease-ms {options.takeover_lease_milliseconds} and "
+            f"--heartbeat-ms {options.heartbeat_interval_milliseconds}.",
+        )
+    return options
 
 
 def resolve_node_executable() -> str:
