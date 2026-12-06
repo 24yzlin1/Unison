@@ -15,6 +15,7 @@ import {
   insertGenerationTask,
   insertStreamChunk,
   readGenerationContent,
+  readGenerationStartedAt,
   sumGenerationCharacterCount,
   updateGenerationBaseVersion,
   updateGenerationStatus,
@@ -85,16 +86,21 @@ function toGenerationStatus(value: string): GenerationStatus {
   return "completed";
 }
 
-function toGenerationView(task: GenerationTaskRow): GenerationView {
-  // generation_tasks has no dedicated start column; the row is written with the start
-  // timestamp, so last_heartbeat_at is the start time while the task runs.
+// The caller resolves startedAt, because generation_tasks has no dedicated start column
+// and last_heartbeat_at is refreshed by instance heartbeats while the task runs.
+function toGenerationView(task: GenerationTaskRow, startedAt: string): GenerationView {
   return {
     generationIdentifier: task.identifier,
     status: toGenerationStatus(task.status),
     holderInstanceIdentifier: task.holder_instance_identifier,
     baseVersion: task.base_version,
-    startedAt: task.last_heartbeat_at,
+    startedAt,
   };
+}
+
+function resolveStartedAt(context: ServiceContext, task: GenerationTaskRow): string {
+  const confirmedStartedAt: string | null = readGenerationStartedAt(context.connection, task.identifier);
+  return confirmedStartedAt ?? task.last_heartbeat_at;
 }
 
 function buildPrompt(recordRows: RecordRow[]): string {
@@ -533,10 +539,10 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     const room = findRoom(context.connection, roomIdentifier);
     if (room === null) throw notFound("The room does not exist.");
     const activeTask: GenerationTaskRow | null = findActiveGenerationTask(context.connection, roomIdentifier);
-    if (activeTask !== null) return toGenerationView(activeTask);
+    if (activeTask !== null) return toGenerationView(activeTask, resolveStartedAt(context, activeTask));
     const latestTask: GenerationTaskRow | null = findLatestGenerationTask(context.connection, roomIdentifier);
     if (latestTask === null) return null;
-    return toGenerationView(latestTask);
+    return toGenerationView(latestTask, resolveStartedAt(context, latestTask));
   }
 
   return { startGeneration, interruptGeneration, readGeneration };
