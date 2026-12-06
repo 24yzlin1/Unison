@@ -1,5 +1,5 @@
 import type { DatabaseConnection } from "@/repos/database.js";
-import type { EndpointRow, MemberView, RecordRow, RoomRow, VersionLogRow } from "@/types/room.js";
+import type { EndpointRow, MemberView, RecordRow, RoomRow, VersionLogFrameRow, VersionLogRow } from "@/types/room.js";
 
 export function findRoom(connection: DatabaseConnection, roomIdentifier: string): RoomRow | null {
   const row = connection.prepare("SELECT identifier, current_version, created_at FROM rooms WHERE identifier = ?").get(roomIdentifier) as RoomRow | undefined;
@@ -58,4 +58,16 @@ export function listVersionLogBetween(connection: DatabaseConnection, roomIdenti
 export function incrementRoomVersion(connection: DatabaseConnection, roomIdentifier: string): number | null {
   const row = connection.prepare("UPDATE rooms SET current_version = current_version + 1 WHERE identifier = ? RETURNING current_version").get(roomIdentifier) as { current_version: number } | undefined;
   return row?.current_version ?? null;
+}
+
+// Read version_log rows after an insertion cursor and join the record they
+// reference. The poller uses this to forward confirms and edit receipts to the
+// connections of the current instance.
+export function listVersionLogAfterRow(connection: DatabaseConnection, rowIdentifier: number, limit: number): VersionLogFrameRow[] {
+  return connection.prepare("SELECT log.rowid AS row_identifier, log.room_identifier, log.version, log.frame_kind, log.issued_at, record.identifier AS record_identifier, record.kind AS record_kind, record.author_endpoint_identifier, record.display_name, record.content, record.generation_identifier, record.boundary FROM version_log AS log LEFT JOIN records AS record ON record.identifier = log.payload_reference WHERE log.rowid > ? ORDER BY log.rowid ASC LIMIT ?").all(rowIdentifier, limit) as VersionLogFrameRow[];
+}
+
+export function readMaximumVersionLogRow(connection: DatabaseConnection): number {
+  const row = connection.prepare("SELECT COALESCE(MAX(rowid), 0) AS maximum_row_identifier FROM version_log").get() as { maximum_row_identifier: number } | undefined;
+  return row?.maximum_row_identifier ?? 0;
 }

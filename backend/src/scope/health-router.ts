@@ -10,7 +10,7 @@ export interface HealthResult {
 
 interface HealthRouterDependencies {
   instanceIdentifier: string;
-  streamMode: "live" | "mock";
+  streamMode: () => "live" | "mock";
   faultInjectionEnabled: boolean;
 }
 
@@ -21,7 +21,7 @@ export function createHealthRouter(dependencies: HealthRouterDependencies): Rout
     const result: HealthResult = {
       instanceIdentifier: dependencies.instanceIdentifier,
       status: "healthy",
-      streamMode: dependencies.streamMode,
+      streamMode: dependencies.streamMode(),
       faultInjectionEnabled: dependencies.faultInjectionEnabled,
     };
     wrapSuccess(response, result);
