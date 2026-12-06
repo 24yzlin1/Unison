@@ -133,6 +133,15 @@ ROLE=b INSTANCE_IDENTIFIER=instance-b DATABASE_PATH=./.data/check.sqlite LIFETIM
    → 6 秒后强杀 a，观察 b 的扫描日志
 ```
 
+再用第二个临时入口验证「候选信息够不够写出一条完整收尾」：B 的钩子里用最小实现做收尾（取已产出的 chunk + 追加降级句、按 `baseVersion + 1` 分配版本、同一事务写 `version_log` 与 `records`、推进 `rooms.current_version`），A 中途被强杀：
+
+```
+[+10061ms instance-b] FINALIZED version=2 boundary=69 len=69 prefixKept=true boundaryMatches=true
+[+13045ms instance-b] SUMMARY records=1 versionLogRows=1 roomCurrentVersion=2
+```
+
+也就是：`version = baseVersion + 1` 没有撞号，`boundary == len(content)`（B2 要求的不变量）成立，已产出文本被保留在开头，四秒后再看仍是**一条**记录——钩子只跑一次、没有双写。这段失败路径说明候选里的 `roomIdentifier` / `baseVersion` / `generationIdentifier` 三个字段足够，收尾不需要扫描器再多给任何东西。
+
 ## 六、我不做的事
 
 - 不改 `src/main.ts`（B1 装配）。
