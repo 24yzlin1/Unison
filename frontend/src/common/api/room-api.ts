@@ -1,5 +1,6 @@
 import {
   isConfirmedFramePage,
+  isEditResult,
   isHealthResult,
   isHeartbeatResult,
   isInterruptResult,
@@ -10,6 +11,7 @@ import {
   isRoomJoinResult,
   isRoomSnapshot,
   type ConfirmedFrame,
+  type EditResult,
   type HealthResult,
   type HeartbeatResult,
   type InterruptResult,
@@ -241,8 +243,41 @@ export function requestInterrupt(
   });
 }
 
+// POST /api/rooms/:roomIdentifier/edits. The service adjudicates the edit and
+// assigns the new version; the client never merges. The edit identifier is the
+// idempotency key, so a repeated request reports the first outcome instead of
+// applying the edit twice.
+export interface EditRequest extends RoomScopedRequest {
+  baseVersion: number;
+  targetRecordIdentifier: string;
+  content: string;
+  editIdentifier: string;
+}
+
+export function requestEdit(
+  request: EditRequest,
+): Promise<ResponseEnvelope<EditResult>> {
+  return requestEnvelope({
+    url: buildApiUrl(
+      request.instanceBaseUrl,
+      `/api/rooms/${encodeURIComponent(request.roomIdentifier)}/edits`,
+    ),
+    method: "POST",
+    endpointIdentifier: request.endpointIdentifier,
+    body: {
+      baseVersion: request.baseVersion,
+      targetRecordIdentifier: request.targetRecordIdentifier,
+      content: request.content,
+      editIdentifier: request.editIdentifier,
+    },
+    guardPayload: isEditResult,
+    ...optionalSignal(request.signal),
+  });
+}
+
 // Type-only re-export keeps the page imports short without leaking internals.
 export type {
+  EditResult,
   HealthResult,
   HeartbeatResult,
   InterruptResult,

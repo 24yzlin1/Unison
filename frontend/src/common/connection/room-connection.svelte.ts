@@ -45,6 +45,7 @@ import {
   applyStreamMode,
   applyVersionReadings,
 } from "@/common/stores/metadata.svelte";
+import { resetOutbox } from "@/common/stores/outbox.svelte";
 
 // Connection phases shown by the interface. "loading" and "reconnecting" both
 // mean the snapshot is being refetched before the stream reopens.
@@ -128,7 +129,10 @@ function reconnectDelayMilliseconds(attempt: number): number {
   return Math.min(delay, RECONNECT_MAX_DELAY_MILLISECONDS);
 }
 
-function applySnapshot(snapshot: RoomSnapshot): void {
+// Apply the confirmed layer of a snapshot: the history is replaced, the version
+// baseline moves, and the inbox restarts from it. The temporary layer is left
+// alone here, because the caller decides whether the draft survives.
+function applyConfirmedSnapshot(snapshot: RoomSnapshot): void {
   applyHistorySnapshot(
     snapshot.records.map((record) => ({
       version: record.version,
@@ -136,9 +140,6 @@ function applySnapshot(snapshot: RoomSnapshot): void {
       authorDisplayName: record.displayName,
     })),
   );
-  // The snapshot contains only confirmed records, so the draft layer is empty
-  // after every reconnect. Draft text is never restored.
-  clearDraft();
   roomConnection.lastConfirmedVersion = snapshot.currentVersion;
   resetVersionInbox(snapshot.currentVersion);
   applySnapshotReadings({
@@ -148,10 +149,25 @@ function applySnapshot(snapshot: RoomSnapshot): void {
   });
 }
 
+function applySnapshot(snapshot: RoomSnapshot): void {
+  applyConfirmedSnapshot(snapshot);
+  // The snapshot contains only confirmed records, so the draft layer is empty
+  // after every reconnect. Draft text is never restored.
+  clearDraft();
+}
+
 // Seed the confirmed layer from the join or create response. The connection
 // manager still fetches a fresh snapshot when the room route mounts.
 export function seedRoomSnapshot(snapshot: RoomSnapshot): void {
   applySnapshot(snapshot);
+}
+
+// Roll the confirmed layer back to the snapshot the service returned with a
+// stale-version edit. The draft layer is deliberately untouched: the conflict
+// concerns the confirmed history, not a generation that may still be streaming
+// to this endpoint, so clearing it would drop text the user is watching.
+export function applyStaleEditSnapshot(snapshot: RoomSnapshot): void {
+  applyConfirmedSnapshot(snapshot);
 }
 
 function applyIncomingFrame(frame: Frame): void {
@@ -492,6 +508,15 @@ async function attemptConnection(): Promise<void> {
   }
 }
 
+// The instance to talk to for a room operation. An empty base URL means the
+// origin that served this page; the preferred instance stands in for it, so a
+// request and the later replay of that request target the same instance.
+export function currentInstanceBaseUrl(): string {
+  return roomConnection.instanceBaseUrl === ""
+    ? readPreferredInstanceBaseUrl()
+    : roomConnection.instanceBaseUrl;
+}
+
 // Attach to a room. Repeated calls for the same room are ignored, so moving
 // between room sub pages never reopens the stream.
 export function connect(roomIdentifier: string): void {
@@ -507,6 +532,9 @@ export function connect(roomIdentifier: string): void {
 
   resetConnection();
   resetVersionInbox(0);
+  // A queued operation names the room it was issued in, so attaching to a room
+  // drops whatever the previous room left behind.
+  resetOutbox();
   activeRoomIdentifier = roomIdentifier;
   candidateBaseUrls = [...getCandidateInstanceBaseUrls()];
   const preferredBaseUrl: string = readPreferredInstanceBaseUrl();
@@ -527,6 +555,7 @@ export function connect(roomIdentifier: string): void {
 export function disconnect(): void {
   resetConnection();
   resetVersionInbox(0);
+  resetOutbox();
   activeRoomIdentifier = "";
   candidateBaseUrls = [];
   candidateIndex = 0;

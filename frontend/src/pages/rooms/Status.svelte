@@ -195,7 +195,9 @@
             补拉提示：{versionInbox.lastError}
           </p>
         {/if}
-        <!-- Pending alignment A: metadata.lastFrameKind. -->
+        <!-- The last frame kind stays out of the shared store: the alignment was
+             settled as "do not add the field", so this row keeps its placeholder
+             until the page design is revisited. -->
         <p>最近一次帧类别：—</p>
       </div>
     {/if}

@@ -84,6 +84,17 @@ export interface InterruptResult {
   version: number;
 }
 
+// The payload of POST /api/rooms/:roomIdentifier/edits. The service adjudicates
+// the edit; the client never merges. The snapshot is filled only on the
+// stale-version branch, which is what lets the client roll back to the service
+// state and replay the edit at the new base version.
+export interface EditResult {
+  accepted: boolean;
+  version: number;
+  record: ConfirmedRecord | null;
+  snapshot: RoomSnapshot | null;
+}
+
 export interface HeartbeatResult {
   accepted: boolean;
   currentVersion: number;
@@ -346,6 +357,20 @@ export function isInterruptResult(value: unknown): value is InterruptResult {
     isBoolean(value["interrupted"]) &&
     isNumber(value["boundary"]) &&
     isNumber(value["version"])
+  );
+}
+
+export function isEditResult(value: unknown): value is EditResult {
+  if (!isUnknownRecord(value)) {
+    return false;
+  }
+  const record: unknown = value["record"];
+  const snapshot: unknown = value["snapshot"];
+  return (
+    isBoolean(value["accepted"]) &&
+    isNumber(value["version"]) &&
+    (record === null || isConfirmedRecord(record)) &&
+    (snapshot === null || isRoomSnapshot(snapshot))
   );
 }
 
