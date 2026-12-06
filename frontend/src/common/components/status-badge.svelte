@@ -11,7 +11,7 @@
   import { RESPONSE_CODE_SUCCESS } from "@/common/api/error-codes";
   import type { ResponseEnvelope } from "@/common/api/response-envelope";
   import { requestHealth } from "@/common/api/room-api";
-  import type { StatusView, StreamMode } from "@/common/api/room-contract";
+  import type { StatusView } from "@/common/api/room-contract";
   import { unwrapSuccessPayload } from "@/common/api/rest-client";
   import {
     roomConnection,
@@ -20,6 +20,7 @@
   import { identity } from "@/common/stores/identity.svelte";
   import {
     applyMetadataReadings,
+    applyStreamMode,
     metadata,
   } from "@/common/stores/metadata.svelte";
 
@@ -28,9 +29,10 @@
 
   const { roomIdentifier }: { roomIdentifier: string } = $props();
 
-  // The stream mode only drives the badge color until the shared metadata store
-  // grows a streamMode field; the health probe keeps it server sourced.
-  let streamMode: StreamMode = $state("live");
+  // The stream mode lives in the shared store, and the per-second health probe
+  // below is what writes it. Keeping it there rather than in a local state is
+  // what lets the badge color and the fallback banner follow a mode switch
+  // together, instead of each holding its own copy.
 
   const instanceLabel: string = $derived(
     metadata.instanceIdentifier === "" ? "—" : metadata.instanceIdentifier,
@@ -49,7 +51,7 @@
     if (metadata.syncLagVersions > 0) {
       return ["tabular-nums", "text-warning"];
     }
-    if (streamMode === "mock") {
+    if (metadata.streamMode === "mock") {
       return ["tabular-nums", "text-primary"];
     }
     return ["tabular-nums"];
@@ -175,7 +177,7 @@
           }
           const payload = unwrapSuccessPayload(health);
           if (payload !== null) {
-            streamMode = payload.streamMode;
+            applyStreamMode(payload.streamMode);
           }
         } catch {
           // Keep the previous mode; the badge never invents a degradation.

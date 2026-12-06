@@ -8,7 +8,11 @@ import {
   requestRoomFrames,
   requestRoomSnapshot,
 } from "@/common/api/room-api";
-import type { Frame, RoomSnapshot } from "@/common/api/room-contract";
+import type {
+  Frame,
+  RoomSnapshot,
+  StreamMode,
+} from "@/common/api/room-contract";
 import { NetworkRequestError } from "@/common/api/rest-client";
 import {
   getCandidateInstanceBaseUrls,
@@ -35,7 +39,12 @@ import {
 } from "@/common/stores/draft.svelte";
 import { applyHistorySnapshot } from "@/common/stores/history.svelte";
 import { clearIdentity, identity } from "@/common/stores/identity.svelte";
-import { metadata } from "@/common/stores/metadata.svelte";
+import {
+  applyInstanceReadings,
+  applySnapshotReadings,
+  applyStreamMode,
+  applyVersionReadings,
+} from "@/common/stores/metadata.svelte";
 
 // Connection phases shown by the interface. "loading" and "reconnecting" both
 // mean the snapshot is being refetched before the stream reopens.
@@ -132,9 +141,11 @@ function applySnapshot(snapshot: RoomSnapshot): void {
   clearDraft();
   roomConnection.lastConfirmedVersion = snapshot.currentVersion;
   resetVersionInbox(snapshot.currentVersion);
-  metadata.currentVersion = snapshot.currentVersion;
-  metadata.syncLagVersions = 0;
-  metadata.onlineEndpointCount = snapshot.onlineMembers.length;
+  applySnapshotReadings({
+    currentVersion: snapshot.currentVersion,
+    onlineEndpointCount: snapshot.onlineMembers.length,
+    streamMode: snapshot.streamMode,
+  });
 }
 
 // Seed the confirmed layer from the join or create response. The connection
@@ -176,16 +187,14 @@ function applyIncomingFrame(frame: Frame): void {
       applyDraftInterrupt(frame);
       return;
     case "status":
-      metadata.instanceIdentifier = frame.status.instanceIdentifier;
-      metadata.onlineEndpointCount = frame.status.onlineEndpointCount;
-      metadata.currentVersion = Math.max(
-        metadata.currentVersion,
-        frame.status.currentVersion,
-      );
-      metadata.syncLagVersions = Math.max(
-        frame.status.currentVersion - roomConnection.lastConfirmedVersion,
-        0,
-      );
+      applyInstanceReadings({
+        instanceIdentifier: frame.status.instanceIdentifier,
+        onlineEndpointCount: frame.status.onlineEndpointCount,
+      });
+      applyVersionReadings({
+        knownVersion: frame.status.currentVersion,
+        appliedVersion: roomConnection.lastConfirmedVersion,
+      });
       break;
     case "echo":
       // Round-trip measurement belongs to M17 and is not applied here.
@@ -195,10 +204,11 @@ function applyIncomingFrame(frame: Frame): void {
 
 function syncConfirmedVersionFromInbox(): void {
   roomConnection.lastConfirmedVersion = versionInbox.lastAppliedVersion;
-  metadata.syncLagVersions = Math.max(
-    metadata.currentVersion - versionInbox.lastAppliedVersion,
-    0,
-  );
+  // The applied version moved, so the lag has to be recomputed against it.
+  applyVersionReadings({
+    knownVersion: versionInbox.lastAppliedVersion,
+    appliedVersion: versionInbox.lastAppliedVersion,
+  });
 }
 
 // Fetch one missing version range, page by page, and feed every page into the
@@ -434,6 +444,7 @@ async function attemptConnection(): Promise<void> {
     applySnapshot(snapshot);
 
     let instanceIdentifier: string = "";
+    let streamMode: StreamMode | null = null;
     try {
       const healthEnvelope = await requestHealth(
         instanceBaseUrl,
@@ -441,6 +452,7 @@ async function attemptConnection(): Promise<void> {
       );
       if (healthEnvelope.payload !== null) {
         instanceIdentifier = healthEnvelope.payload.instanceIdentifier;
+        streamMode = healthEnvelope.payload.streamMode;
       }
     } catch {
       // A health probe failure is not fatal; the snapshot already proved that
@@ -454,7 +466,10 @@ async function attemptConnection(): Promise<void> {
     identity.instanceIdentifier = instanceIdentifier;
     // The badge reads the metadata store, so the instance reading has to land
     // there as well; the status frame may refine it later.
-    metadata.instanceIdentifier = instanceIdentifier;
+    applyInstanceReadings({ instanceIdentifier });
+    if (streamMode !== null) {
+      applyStreamMode(streamMode);
+    }
     persistPreferredInstanceBaseUrl(instanceBaseUrl);
 
     roomConnection.attempt = 0;
@@ -501,7 +516,7 @@ export function connect(roomIdentifier: string): void {
   roomConnection.roomIdentifier = roomIdentifier;
   roomConnection.instanceBaseUrl = candidateBaseUrls[candidateIndex] ?? "";
   roomConnection.instanceIdentifier = "";
-  metadata.instanceIdentifier = "";
+  applyInstanceReadings({ instanceIdentifier: "" });
   roomConnection.attempt = 0;
   roomConnection.lastConfirmedVersion = 0;
   roomConnection.lastError = "";
