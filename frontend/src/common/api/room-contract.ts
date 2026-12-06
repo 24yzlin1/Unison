@@ -471,6 +471,8 @@ export function isFrame(value: unknown): value is Frame {
 }
 
 // Parse an SSE data payload. Returns null when the text is not a valid frame.
+// The service may wrap the snapshot body in `payload`; normalize it so every
+// consumer sees one `snapshot` field.
 export function parseFrame(rawFrameText: string): Frame | null {
   if (rawFrameText === "") {
     return null;
@@ -480,6 +482,17 @@ export function parseFrame(rawFrameText: string): Frame | null {
     parsed = JSON.parse(rawFrameText);
   } catch {
     return null;
+  }
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    !Array.isArray(parsed) &&
+    "frameKind" in parsed &&
+    parsed.frameKind === "snapshot" &&
+    !("snapshot" in parsed) &&
+    "payload" in parsed
+  ) {
+    parsed = { ...parsed, snapshot: parsed.payload };
   }
   return isFrame(parsed) ? parsed : null;
 }

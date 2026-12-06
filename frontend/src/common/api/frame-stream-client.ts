@@ -13,9 +13,6 @@ export interface FrameStreamOptions {
   instanceBaseUrl: string;
   roomIdentifier: string;
   endpointIdentifier: string;
-  // Last confirmed version. The browser cannot set the Last-Event-ID header on
-  // EventSource, so the contract accepts the equivalent query parameter.
-  lastEventIdentifier: number;
   onFrame: (frame: Frame) => void;
   // The transport dropped. The connection manager owns retry and instance
   // switching; this client never reconnects on its own.
@@ -38,12 +35,6 @@ const FRAME_EVENT_KINDS: readonly string[] = [
 function buildFrameStreamUrl(options: FrameStreamOptions): string {
   const searchParameters: URLSearchParams = new URLSearchParams();
   searchParameters.set("endpointIdentifier", options.endpointIdentifier);
-  if (options.lastEventIdentifier > 0) {
-    searchParameters.set(
-      "lastEventIdentifier",
-      String(options.lastEventIdentifier),
-    );
-  }
   const streamPath: string = `/api/rooms/${encodeURIComponent(options.roomIdentifier)}/stream?${searchParameters.toString()}`;
   return `${options.instanceBaseUrl}${streamPath}`;
 }

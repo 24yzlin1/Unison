@@ -362,16 +362,12 @@ async function sendHeartbeatBestEffort(instanceBaseUrl: string): Promise<void> {
   }
 }
 
-function openStream(
-  instanceBaseUrl: string,
-  lastConfirmedVersion: number,
-): void {
+function openStream(instanceBaseUrl: string): void {
   const openedToken: number = connectionToken;
   streamConnection = openFrameStream({
     instanceBaseUrl,
     roomIdentifier: activeRoomIdentifier,
     endpointIdentifier: identity.endpointIdentifier,
-    lastEventIdentifier: lastConfirmedVersion,
     onFrame: (frame: Frame): void => {
       if (openedToken === connectionToken) {
         applyIncomingFrame(frame);
@@ -464,7 +460,7 @@ async function attemptConnection(): Promise<void> {
     roomConnection.attempt = 0;
     roomConnection.phase = "connected";
     roomConnection.lastError = "";
-    openStream(instanceBaseUrl, snapshot.currentVersion);
+    openStream(instanceBaseUrl);
     void sendHeartbeatBestEffort(instanceBaseUrl);
   } catch (error: unknown) {
     if (attemptToken !== connectionToken) {

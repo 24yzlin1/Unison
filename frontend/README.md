@@ -138,7 +138,8 @@ the board, history and status pages never reopens the stream.
    confirmed history is replaced from that snapshot; draft text is always
    discarded, never restored.
 2. **Stream second.** `GET /api/rooms/:roomIdentifier/stream` is opened with the
-   endpoint identifier and `lastEventIdentifier` set to the snapshot version.
+   endpoint identifier. Missing confirmed frames are fetched through the frames
+   endpoint, because the browser cannot set custom SSE headers.
    Named SSE events (`confirm`, `delta`, `interrupt`, `status`, …) are parsed
    and guarded by `parseFrame`; a malformed frame is dropped.
 3. **Confirmed version.** `confirm` and `edit-receipt` append only when the
