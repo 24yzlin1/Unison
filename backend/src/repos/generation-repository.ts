@@ -177,6 +177,18 @@ export function listStreamChunksAfterRow(
   return mapped;
 }
 
+// The start time of one generation. generation_tasks has no dedicated start column, and
+// last_heartbeat_at stops being the start time as soon as instance heartbeats refresh it,
+// so the confirmed question record is the stable source.
+export function readGenerationStartedAt(connection: DatabaseConnection, generationIdentifier: string): string | null {
+  const value: unknown = connection
+    .prepare("SELECT issued_at FROM records WHERE generation_identifier = ? AND kind = 'question' ORDER BY version ASC LIMIT 1")
+    .get(generationIdentifier);
+  const source: Record<string, unknown> | null = asRecord(value);
+  if (source === null) return null;
+  return readString(source, "issued_at");
+}
+
 // The polling cursor starts at the highest existing row so a fresh instance does not
 // replay chunks that were produced before it started.
 export function readMaximumStreamChunkRow(connection: DatabaseConnection): number {
