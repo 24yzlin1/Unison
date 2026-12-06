@@ -24,8 +24,8 @@ missing `MODEL_API_KEY` or `DATABASE_PATH` stops the process with an explicit
 message instead of failing later on the first request.
 
 `.env` is a local file: `src/types/config.ts` reads it from the working
-directory, and the repository ignore list does not cover it, so keep it out of
-any commit.
+directory. Whether the ignore list covers it depends on a file another owner
+maintains, so keep it out of any commit either way.
 
 ## Several instances on one machine
 
