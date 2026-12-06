@@ -71,6 +71,30 @@ belongs to the backend owner. The exact patch to paste is in
 [`docs/fault-mounting.md`](docs/fault-mounting.md); until it lands, the four
 actions answer `404` while everything else works.
 
+## In-flight takeover
+
+A generation task carries a `last_heartbeat_at` timestamp. Every instance writes
+one liveness row for itself and refreshes every `in_progress` task it still
+holds, once per second. When a task has not been refreshed for two seconds,
+another instance claims it with one conditional update, so exactly one instance
+wins and no round is ever resumed twice.
+
+```
+TAKEOVER_LEASE_MILLISECONDS=2000        # silence that makes a task claimable
+HEARTBEAT_INTERVAL_MILLISECONDS=1000    # must stay below the lease
+TAKEOVER_SCAN_INTERVAL_MILLISECONDS=1000
+```
+
+`python scripts/start_all.py --lease-ms 2000 --heartbeat-ms 1000` passes both
+values to every instance it starts.
+
+The scanner never writes a record and never touches a version: the closing
+record belongs to the generation layer, which the scanner reaches through an
+injected hook. As with the fault router, the entry point is not wired here —
+[`docs/takeover-wiring.md`](docs/takeover-wiring.md) carries the two blocks to
+paste and the hook contract. Until then a task whose instance dies stays
+`in_progress` forever.
+
 ## Concurrency checks
 
 ```bash

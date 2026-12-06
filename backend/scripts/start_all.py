@@ -27,6 +27,8 @@ DEFAULT_INSTANCE_COUNT: int = 3
 DEFAULT_BASE_PORT: int = 3000
 DEFAULT_HOST: str = "0.0.0.0"
 DEFAULT_DATABASE_PATH: str = "./.data/unison.sqlite"
+DEFAULT_TAKEOVER_LEASE_MILLISECONDS: int = 2000
+DEFAULT_HEARTBEAT_INTERVAL_MILLISECONDS: int = 1000
 HEALTH_TIMEOUT_SECONDS: float = 40.0
 HEALTH_POLL_INTERVAL_SECONDS: float = 0.4
 
@@ -38,6 +40,8 @@ class LaunchOptions:
     host: str
     database_path: Path
     mock_stream: bool
+    takeover_lease_milliseconds: int
+    heartbeat_interval_milliseconds: int
 
 
 def read_string_option(parsed: dict[str, Any], key: str) -> str:
@@ -67,6 +71,18 @@ def parse_arguments() -> LaunchOptions:
         action="store_true",
         help="Serve the prerecorded stream and skip model API key validation.",
     )
+    parser.add_argument(
+        "--lease-ms",
+        type=int,
+        default=DEFAULT_TAKEOVER_LEASE_MILLISECONDS,
+        help="Silence after which a running task may be taken over, in milliseconds.",
+    )
+    parser.add_argument(
+        "--heartbeat-ms",
+        type=int,
+        default=DEFAULT_HEARTBEAT_INTERVAL_MILLISECONDS,
+        help="Interval between two liveness beats, in milliseconds.",
+    )
     parsed: dict[str, Any] = vars(parser.parse_args())
     return LaunchOptions(
         instance_count=read_integer_option(parsed, "instances"),
@@ -74,6 +90,8 @@ def parse_arguments() -> LaunchOptions:
         host=read_string_option(parsed, "host"),
         database_path=Path(read_string_option(parsed, "database")),
         mock_stream=bool(parsed["mock"]),
+        takeover_lease_milliseconds=read_integer_option(parsed, "lease_ms"),
+        heartbeat_interval_milliseconds=read_integer_option(parsed, "heartbeat_ms"),
     )
 
 
@@ -91,6 +109,8 @@ def build_environment(options: LaunchOptions, port: int, instance_identifier: st
     environment["INSTANCE_IDENTIFIER"] = instance_identifier
     environment["DATABASE_PATH"] = str(options.database_path)
     environment["MOCK_STREAM_ENABLED"] = "true" if options.mock_stream else "false"
+    environment["TAKEOVER_LEASE_MILLISECONDS"] = str(options.takeover_lease_milliseconds)
+    environment["HEARTBEAT_INTERVAL_MILLISECONDS"] = str(options.heartbeat_interval_milliseconds)
     return environment
 
 

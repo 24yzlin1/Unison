@@ -6,6 +6,7 @@
 // scanner calls an injected hook instead of writing records itself.
 
 import { nowIsoString } from "@/core/common.js";
+import { readPositiveIntegerFromEnvironment } from "@/core/runtime-tuning.js";
 import type { DatabaseConnection } from "@/repos/database.js";
 import {
   claimExpiredGenerationTask,
@@ -13,10 +14,29 @@ import {
   type ExpiredGenerationTaskRow,
 } from "@/repos/heartbeat-repository.js";
 
-// Three heartbeat periods. The demo may lower it to two seconds, which is still
-// two periods with the one-second beat the launcher uses.
-export const TAKEOVER_LEASE_MILLISECONDS: number = 3000;
-export const TAKEOVER_SCAN_INTERVAL_MILLISECONDS: number = 1000;
+// Two seconds of silence, with a beat every second. Two periods instead of three
+// keeps one full period of slack, which is what stops a healthy generation from
+// being mistaken for a dead one, and still lets the room see the takeover within
+// a single demo beat. Both numbers are read from the environment so the same
+// build serves the demo and the slower soak run.
+export const DEFAULT_TAKEOVER_LEASE_MILLISECONDS: number = 2000;
+export const DEFAULT_TAKEOVER_SCAN_INTERVAL_MILLISECONDS: number = 1000;
+export const TAKEOVER_LEASE_ENVIRONMENT_KEY: string = "TAKEOVER_LEASE_MILLISECONDS";
+export const TAKEOVER_SCAN_INTERVAL_ENVIRONMENT_KEY: string = "TAKEOVER_SCAN_INTERVAL_MILLISECONDS";
+
+export function resolveTakeoverLeaseMilliseconds(): number {
+  return readPositiveIntegerFromEnvironment(
+    TAKEOVER_LEASE_ENVIRONMENT_KEY,
+    DEFAULT_TAKEOVER_LEASE_MILLISECONDS,
+  );
+}
+
+export function resolveTakeoverScanIntervalMilliseconds(): number {
+  return readPositiveIntegerFromEnvironment(
+    TAKEOVER_SCAN_INTERVAL_ENVIRONMENT_KEY,
+    DEFAULT_TAKEOVER_SCAN_INTERVAL_MILLISECONDS,
+  );
+}
 
 export interface TakeoverCandidate {
   generationIdentifier: string;
@@ -26,12 +46,23 @@ export interface TakeoverCandidate {
   lastHeartbeatAt: string;
 }
 
+// What the generation layer must provide once this instance has won a task.
+// The scanner owns the ownership change, the generation layer owns the closing
+// record: that split is what keeps the version sequence with the module that
+// already arbitrates it, and it lets both modules compile on their own because
+// the hook is a function type rather than an import of one another.
+//
+// The hook must be synchronous. It runs inside a timer callback, so a rejected
+// promise would escape the try/catch below and lose its error; the closing write
+// is a single synchronous transaction, which is why the type says `void`.
+export type TakenOverFinalizer = (candidate: TakeoverCandidate) => void;
+
 export interface TakeoverScanOptions {
   connection: DatabaseConnection;
   instanceIdentifier: string;
   leaseMilliseconds: number;
   scanIntervalMilliseconds: number;
-  onTakenOver: (candidate: TakeoverCandidate) => void;
+  onTakenOver: TakenOverFinalizer;
 }
 
 // expiredCount counts every stale task in the database, including the ones this

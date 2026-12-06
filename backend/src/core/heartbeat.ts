@@ -4,8 +4,22 @@
 // cannot change a single character of what the four screens display.
 
 import { nowIsoString } from "@/core/common.js";
+import { readPositiveIntegerFromEnvironment } from "@/core/runtime-tuning.js";
 import type { DatabaseConnection } from "@/repos/database.js";
 import { touchHeldGenerationTasks, upsertInstanceHeartbeat } from "@/repos/heartbeat-repository.js";
+
+// Half of the two-second lease. A beat every second means a single late timer
+// still lands inside the lease, so a healthy generation is never read as dead,
+// while a stopped instance is noticed within one lease of its last beat.
+export const DEFAULT_HEARTBEAT_INTERVAL_MILLISECONDS: number = 1000;
+export const HEARTBEAT_INTERVAL_ENVIRONMENT_KEY: string = "HEARTBEAT_INTERVAL_MILLISECONDS";
+
+export function resolveHeartbeatIntervalMilliseconds(): number {
+  return readPositiveIntegerFromEnvironment(
+    HEARTBEAT_INTERVAL_ENVIRONMENT_KEY,
+    DEFAULT_HEARTBEAT_INTERVAL_MILLISECONDS,
+  );
+}
 
 export interface InstanceHeartbeatOptions {
   connection: DatabaseConnection;
