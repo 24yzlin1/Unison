@@ -7,15 +7,17 @@
   } from "@/common/api/diagnostics-api";
   import { RESPONSE_CODE_SUCCESS } from "@/common/api/error-codes";
   import { requestHealth } from "@/common/api/room-api";
-  import type { StreamMode } from "@/common/api/room-contract";
   import { unwrapSuccessPayload } from "@/common/api/rest-client";
   import { roomConnection } from "@/common/connection/room-connection.svelte";
   import { identity } from "@/common/stores/identity.svelte";
+  import {
+    applyStreamMode,
+    metadata,
+  } from "@/common/stores/metadata.svelte";
 
   type PageState = "loading" | "ready" | "error";
 
   let pageState: PageState = $state("loading");
-  let streamMode: StreamMode | null = $state(null);
   let pageErrorMessage: string = $state("");
   let actionMessage: string = $state("");
   let isSwitching: boolean = $state(false);
@@ -23,23 +25,22 @@
   const instanceBaseUrl: string = $derived(roomConnection.instanceBaseUrl);
   const endpointIdentifier: string = $derived(identity.endpointIdentifier);
 
-  const streamModeLabel: string = $derived.by((): string => {
-    if (streamMode === null) {
-      return "—";
-    }
-    return streamMode === "mock" ? "模拟" : "实时";
-  });
+  // The mode itself lives in the shared store, which this page and the status
+  // badge both write, so the page and the fallback banner can never disagree.
+  const streamModeLabel: string = $derived(
+    metadata.streamMode === "mock" ? "模拟" : "实时",
+  );
 
-  // The health probe is the only source of the current mode. It runs once per
-  // instance; the switch action refreshes it again instead of trusting the
-  // mutation response, because a stale server reading must stay visible.
+  // Health is the only source of the current mode, and the shared store is the
+  // only place it is kept. This probe runs once per instance; the switch action
+  // refreshes it again instead of trusting the mutation response alone, because
+  // a stale server reading must stay visible.
   $effect(() => {
     const currentInstanceBaseUrl: string = roomConnection.instanceBaseUrl;
     const controller: AbortController = new AbortController();
     let cancelled: boolean = false;
 
     pageState = "loading";
-    streamMode = null;
     pageErrorMessage = "";
     actionMessage = "";
 
@@ -58,7 +59,7 @@
           pageErrorMessage = healthEnvelope.message;
           return;
         }
-        streamMode = health.streamMode;
+        applyStreamMode(health.streamMode);
         pageState = "ready";
       } catch {
         if (cancelled) {
@@ -78,7 +79,7 @@
   });
 
   async function switchToMock(): Promise<void> {
-    if (isSwitching || streamMode !== "live") {
+    if (isSwitching || metadata.streamMode !== "live") {
       return;
     }
     isSwitching = true;
@@ -97,7 +98,7 @@
         return;
       }
       const switchResult: StreamModeResult = switchEnvelope.payload;
-      streamMode = switchResult.streamMode;
+      applyStreamMode(switchResult.streamMode);
     } catch {
       actionMessage = "录像无法播放。";
       return;
@@ -111,7 +112,7 @@
       const healthEnvelope = await requestHealth(instanceBaseUrl);
       const health = unwrapSuccessPayload(healthEnvelope);
       if (health !== null) {
-        streamMode = health.streamMode;
+        applyStreamMode(health.streamMode);
       }
     } catch {
       // Keep the mode reported by the switch response when the refresh fails.
@@ -135,7 +136,7 @@
       当前流模式：{streamModeLabel}
     </p>
 
-    {#if streamMode === "mock"}
+    {#if metadata.streamMode === "mock"}
       <p class={["text-sm", "text-muted-foreground"]}>
         已切换为模拟流，所有演示动作照常可跑
       </p>

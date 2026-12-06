@@ -5,7 +5,7 @@ import type {
   ConfirmedRecord,
 } from "@/common/api/room-contract";
 import { appendConfirmedRecord } from "@/common/stores/history.svelte";
-import { metadata } from "@/common/stores/metadata.svelte";
+import { applyVersionReadings } from "@/common/stores/metadata.svelte";
 
 // The version inbox keeps the confirmed layer contiguous. Confirmed class
 // frames may arrive out of order across instances, so a frame that is ahead of
@@ -66,11 +66,10 @@ function applyRecordFrame(frame: RecordFrame): void {
     authorDisplayName: frame.record.displayName,
   });
   versionInbox.lastAppliedVersion = frame.version;
-  metadata.currentVersion = Math.max(metadata.currentVersion, frame.version);
-  metadata.syncLagVersions = Math.max(
-    metadata.currentVersion - versionInbox.lastAppliedVersion,
-    0,
-  );
+  applyVersionReadings({
+    knownVersion: frame.version,
+    appliedVersion: versionInbox.lastAppliedVersion,
+  });
 }
 
 // Apply every buffered frame that is now contiguous.
