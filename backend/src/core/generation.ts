@@ -3,9 +3,16 @@
 
 import type { ServiceContext } from "@/core/room-service.js";
 import type { ConfirmedRecord, EndpointRow, GenerationView, RecordRow } from "@/types/room.js";
-import type { GenerationStatus, GenerationTaskRow, InterruptResult, StreamMode } from "@/types/generation.js";
+import type {
+  GenerationStatus,
+  GenerationTaskRow,
+  InterruptResult,
+  StreamMode,
+  TakenOverGenerationCandidate,
+} from "@/types/generation.js";
 import type { ModelStreamChunk, ModelStreamClient } from "@/repos/model-client.js";
 import type { StreamHub } from "@/repos/stream-hub.js";
+import type { DatabaseConnection } from "@/repos/database.js";
 import { createModelStreamClient } from "@/repos/model-client.js";
 import {
   deleteStreamChunks,
@@ -16,11 +23,13 @@ import {
   insertStreamChunk,
   readGenerationContent,
   readGenerationStartedAt,
+  readMaximumStreamChunkSequence,
   sumGenerationCharacterCount,
   updateGenerationBaseVersion,
   updateGenerationStatus,
 } from "@/repos/generation-repository.js";
 import { findEndpoint, findRoom, incrementRoomVersion, insertRecordRow, insertVersionLogRow, listRecords } from "@/repos/room-repository.js";
+import type { BusinessError } from "@/core/common.js";
 import { conflict, generateIdentifier, notFound, nowIsoString } from "@/core/common.js";
 
 export interface GenerationRequest {
@@ -62,6 +71,12 @@ const FLUSH_CHARACTER_THRESHOLD: number = 24;
 // The preset reply used when the provider times out, fails or is rate limited.
 const FALLBACK_REPLY_TEXT: string =
   "The model service is unavailable. A fallback response was issued so the room keeps a single confirmed answer.";
+
+// Appended to whatever a stopped holder had already produced. The produced text is kept as
+// the prefix, so the closing record still matches what the four screens had on display, and
+// the sentence explains why the round ended without a model response.
+const TAKEOVER_CLOSING_TEXT: string =
+  "The instance that was generating stopped reporting, so this answer was closed by the instance that took over.";
 
 // Answers are authored by the system. The asking endpoint stays on the question record.
 const ANSWER_AUTHOR_IDENTIFIER: string = "system";
@@ -135,6 +150,109 @@ async function readFirstChunk(
   return raced;
 }
 
+function closeConflict(expectedStatus: "in_progress" | "taken_over"): BusinessError {
+  if (expectedStatus === "taken_over") return conflict("The task was not taken over by this instance.");
+  return conflict("The generation is no longer in progress.");
+}
+
+// The statements that close one generation: status guard, version, version log and record.
+// The caller owns the transaction, because only the caller knows what else belongs to the
+// same atomic write; a nested transaction here would hide that boundary.
+//
+// The expected status is a parameter and not a list on purpose. A live generation closes
+// from in_progress, a taken-over generation closes from taken_over. Accepting both would let
+// a revived holder and the instance that took over write two answers for the same round.
+function insertConfirmedAnswer(
+  connection: DatabaseConnection,
+  task: GenerationTaskRow,
+  content: string,
+  boundary: number,
+  expectedStatus: "in_progress" | "taken_over",
+  issuedAt: string,
+): ConfirmedRecord {
+  const freshTask: GenerationTaskRow | null = findGenerationTask(connection, task.identifier);
+  if (freshTask === null || freshTask.status !== expectedStatus) throw closeConflict(expectedStatus);
+  const version: number | null = incrementRoomVersion(connection, task.room_identifier);
+  if (version === null) throw notFound("The room does not exist.");
+  const recordIdentifier: string = generateIdentifier("RECORD");
+  insertVersionLogRow(connection, task.room_identifier, version, "confirm", recordIdentifier, issuedAt);
+  insertRecordRow(
+    connection,
+    recordIdentifier,
+    task.room_identifier,
+    version,
+    "answer",
+    ANSWER_AUTHOR_IDENTIFIER,
+    ANSWER_AUTHOR_DISPLAY_NAME,
+    content,
+    task.identifier,
+    boundary,
+    issuedAt,
+  );
+  // The status flips inside the same transaction: it is the only arbitration point that
+  // keeps two closers from both writing, and it must commit together with the record.
+  const closedRows: number = updateGenerationStatus(connection, task.identifier, expectedStatus, "completed", issuedAt);
+  if (closedRows !== 1) throw closeConflict(expectedStatus);
+  const confirmedRecord: ConfirmedRecord = {
+    identifier: recordIdentifier,
+    version,
+    kind: "answer",
+    authorEndpointIdentifier: ANSWER_AUTHOR_IDENTIFIER,
+    displayName: ANSWER_AUTHOR_DISPLAY_NAME,
+    content,
+    generationIdentifier: task.identifier,
+    boundary,
+  };
+  return confirmedRecord;
+}
+
+// Close a round whose holder stopped reporting. The takeover scanner has already moved
+// ownership and flipped the status to taken_over, so this function only writes the closing
+// record; it never resumes the model and never touches what the scanner decided.
+//
+// It is synchronous on purpose. The scanner calls it from a timer callback, so a returned
+// promise would let a rejection escape the scanner's own try/catch and lose the error.
+//
+// It writes no frame of its own. A confirm frame reaches every instance through the
+// version log poller, which is the same path every other confirm uses; broadcasting here as
+// well would put the same frame on the wire twice.
+export function finalizeTakenOverGeneration(
+  connection: DatabaseConnection,
+  candidate: TakenOverGenerationCandidate,
+): boolean {
+  try {
+    const task: GenerationTaskRow | null = findGenerationTask(connection, candidate.generationIdentifier);
+    // A round that already closed, or one this instance did not win, is left alone.
+    if (task === null || task.status !== "taken_over") return false;
+    const content: ConfirmedRecord = connection
+      .transaction((): ConfirmedRecord => {
+        const issuedAt: string = nowIsoString();
+        // The produced text stays as the prefix, and the closing sentence becomes the next
+        // chunk. Writing it back keeps one invariant structural instead of arithmetic:
+        // the confirmed content and the character count are read from the same set of rows.
+        const producedText: string = readGenerationContent(connection, task.identifier);
+        const closingText: string = producedText.length === 0 ? TAKEOVER_CLOSING_TEXT : "\n\n" + TAKEOVER_CLOSING_TEXT;
+        const sequenceNumber: number = readMaximumStreamChunkSequence(connection, task.identifier) + 1;
+        insertStreamChunk(connection, task.identifier, task.room_identifier, sequenceNumber, closingText, issuedAt);
+        const completedText: string = readGenerationContent(connection, task.identifier);
+        const boundary: number = sumGenerationCharacterCount(connection, task.identifier);
+        return insertConfirmedAnswer(connection, task, completedText, boundary, "taken_over", issuedAt);
+      })
+      .immediate();
+    process.stdout.write(
+      `Taken-over generation closed. room=${task.room_identifier} generation=${task.identifier} version=${content.version} boundary=${content.boundary}\n`,
+    );
+    return true;
+  } catch (error) {
+    // The scanner keeps going whatever happens here, so the failure is reported and the task
+    // is left in taken_over. That status stays visible in GET /generation, which is more
+    // honest than closing the round without a record.
+    const message: string = error instanceof Error ? error.message : "unknown error";
+    process.stderr.write(`Takeover closing failed for ${candidate.generationIdentifier}: ${message}\n`);
+    return false;
+  }
+}
+
 export function createGenerationScheduler(options: GenerationSchedulerOptions): GenerationScheduler {
   const modelClient: ModelStreamClient = createModelStreamClient({ apiKey: options.modelApiKey });
   const activeStreams: Map<string, AbortController> = new Map<string, AbortController>();
@@ -179,45 +297,19 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     boundary: number,
   ): ConfirmedRecord {
     const issuedAt: string = nowIsoString();
-    const recordIdentifier: string = generateIdentifier("RECORD");
-    const commit: () => ConfirmedRecord = context.connection.transaction((): ConfirmedRecord => {
-      const freshTask: GenerationTaskRow | null = findGenerationTask(context.connection, task.identifier);
-      if (freshTask === null || freshTask.status !== "in_progress") {
-        throw conflict("The generation is no longer in progress.");
-      }
-      const version: number | null = incrementRoomVersion(context.connection, task.room_identifier);
-      if (version === null) throw notFound("The room does not exist.");
-      insertVersionLogRow(context.connection, task.room_identifier, version, "confirm", recordIdentifier, issuedAt);
-      insertRecordRow(
-        context.connection,
-        recordIdentifier,
-        task.room_identifier,
-        version,
-        "answer",
-        ANSWER_AUTHOR_IDENTIFIER,
-        ANSWER_AUTHOR_DISPLAY_NAME,
-        content,
-        task.identifier,
-        boundary,
-        issuedAt,
-      );
-      updateGenerationStatus(context.connection, task.identifier, "in_progress", "completed", issuedAt);
-      const confirmedRecord: ConfirmedRecord = {
-        identifier: recordIdentifier,
-        version,
-        kind: "answer",
-        authorEndpointIdentifier: ANSWER_AUTHOR_IDENTIFIER,
-        displayName: ANSWER_AUTHOR_DISPLAY_NAME,
-        content,
-        generationIdentifier: task.identifier,
-        boundary,
-      };
-      return confirmedRecord;
-    });
-    const record: ConfirmedRecord = commit();
+    // An immediate transaction takes the write lock before the status is read. A deferred one
+    // reads the status outside the lock, so two closers could both pass the guard and the
+    // loser would surface as a busy snapshot instead of a clean conflict.
+    const record: ConfirmedRecord = context.connection
+      .transaction(
+        (): ConfirmedRecord =>
+          insertConfirmedAnswer(context.connection, task, content, boundary, "in_progress", issuedAt),
+      )
+      .immediate();
     options.streamHub.broadcast(
       task.room_identifier,
       "confirm",
+      record.version,
       JSON.stringify({
         version: record.version,
         roomIdentifier: task.room_identifier,
@@ -266,6 +358,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     options.streamHub.broadcast(
       task.room_identifier,
       "interrupt",
+      task.base_version,
       JSON.stringify({
         version: task.base_version,
         roomIdentifier: task.room_identifier,
@@ -417,6 +510,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     options.streamHub.broadcast(
       request.roomIdentifier,
       "confirm",
+      questionRecord.version,
       JSON.stringify({
         version: questionRecord.version,
         roomIdentifier: request.roomIdentifier,
@@ -519,6 +613,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     options.streamHub.broadcast(
       roomIdentifier,
       "interrupt",
+      task.base_version,
       JSON.stringify({
         version: task.base_version,
         roomIdentifier,

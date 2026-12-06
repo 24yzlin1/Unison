@@ -2,7 +2,7 @@
 // No business decisions live here; callers in core own the rules.
 
 import type { DatabaseConnection } from "@/repos/database.js";
-import type { GenerationTaskRow, StreamChunkRow } from "@/types/generation.js";
+import type { GenerationDraft, GenerationTaskRow, StreamChunkRow } from "@/types/generation.js";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null) return null;
@@ -199,6 +199,18 @@ export function readMaximumStreamChunkRow(connection: DatabaseConnection): numbe
   return maximumRowIdentifier === null ? 0 : maximumRowIdentifier;
 }
 
+// The highest sequence number written for one generation. A late writer continues the
+// numbering from here, so it never reuses a number that already belongs to a chunk.
+export function readMaximumStreamChunkSequence(connection: DatabaseConnection, generationIdentifier: string): number {
+  const value: unknown = connection
+    .prepare("SELECT COALESCE(MAX(sequence_number), 0) AS maximum_sequence_number FROM stream_chunks WHERE generation_identifier = ?")
+    .get(generationIdentifier);
+  const source: Record<string, unknown> | null = asRecord(value);
+  if (source === null) return 0;
+  const maximumSequenceNumber: number | null = readNumber(source, "maximum_sequence_number");
+  return maximumSequenceNumber === null ? 0 : maximumSequenceNumber;
+}
+
 // Join the buffered chunks of one generation back into the text that will be confirmed.
 export function readGenerationContent(connection: DatabaseConnection, generationIdentifier: string): string {
   const rows: unknown = connection
@@ -226,4 +238,51 @@ export function sumGenerationCharacterCount(connection: DatabaseConnection, gene
   if (source === null) return 0;
   const characterCount: number | null = readNumber(source, "character_count");
   return characterCount === null ? 0 : characterCount;
+}
+
+// Read every task that is still writing chunks. The poller discovers work from
+// this list instead of from the chunk table, so a discarded draft cannot make it
+// skip a later generation.
+export function listActiveGenerationTasks(connection: DatabaseConnection): GenerationTaskRow[] {
+  const rows: unknown = connection
+    .prepare("SELECT " + GENERATION_TASK_COLUMNS + " FROM generation_tasks WHERE status = 'in_progress' ORDER BY last_heartbeat_at ASC")
+    .all();
+  if (!Array.isArray(rows)) return [];
+  const mapped: GenerationTaskRow[] = [];
+  for (const candidate of rows) {
+    const row: GenerationTaskRow | null = toGenerationTaskRow(candidate);
+    if (row !== null) mapped.push(row);
+  }
+  return mapped;
+}
+
+// Read the chunks of one generation after a sequence number. Sequence numbers
+// belong to exactly one generation; row identifiers do not, because discarding a
+// draft frees them for reuse.
+export function listStreamChunksAfterSequence(connection: DatabaseConnection, generationIdentifier: string, sequenceNumber: number, limit: number): StreamChunkRow[] {
+  const rows: unknown = connection
+    .prepare("SELECT chunk.rowid AS row_identifier, chunk.generation_identifier, chunk.room_identifier, chunk.sequence_number, chunk.content, chunk.issued_at, COALESCE(task.base_version, 0) AS base_version FROM stream_chunks AS chunk LEFT JOIN generation_tasks AS task ON task.identifier = chunk.generation_identifier WHERE chunk.generation_identifier = ? AND chunk.sequence_number > ? ORDER BY chunk.sequence_number ASC LIMIT ?")
+    .all(generationIdentifier, sequenceNumber, limit);
+  if (!Array.isArray(rows)) return [];
+  const mapped: StreamChunkRow[] = [];
+  for (const candidate of rows) {
+    const row: StreamChunkRow | null = toStreamChunkRow(candidate);
+    if (row !== null) mapped.push(row);
+  }
+  return mapped;
+}
+
+// Aggregate the buffered text of one generation in a single query, so the text and
+// the sequence number describe the same set of chunks.
+export function readGenerationDraft(connection: DatabaseConnection, generationIdentifier: string): GenerationDraft {
+  const rows = connection
+    .prepare("SELECT sequence_number, content FROM stream_chunks WHERE generation_identifier = ? ORDER BY sequence_number ASC")
+    .all(generationIdentifier) as Array<{ sequence_number: number; content: string }>;
+  let content: string = "";
+  let maximumSequenceNumber: number = 0;
+  for (const row of rows) {
+    content += row.content;
+    if (row.sequence_number > maximumSequenceNumber) maximumSequenceNumber = row.sequence_number;
+  }
+  return { content, maximumSequenceNumber };
 }

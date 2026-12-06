@@ -118,6 +118,7 @@ export function createEditService(options: EditServiceOptions): EditService {
       options.streamHub.broadcast(
         request.roomIdentifier,
         "edit-receipt",
+        result.version,
         JSON.stringify({
           version: result.version,
           roomIdentifier: request.roomIdentifier,
