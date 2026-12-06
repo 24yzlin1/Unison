@@ -212,6 +212,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     options.streamHub.broadcast(
       task.room_identifier,
       "confirm",
+      record.version,
       JSON.stringify({
         version: record.version,
         roomIdentifier: task.room_identifier,
@@ -260,6 +261,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     options.streamHub.broadcast(
       task.room_identifier,
       "interrupt",
+      task.base_version,
       JSON.stringify({
         version: task.base_version,
         roomIdentifier: task.room_identifier,
@@ -411,6 +413,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     options.streamHub.broadcast(
       request.roomIdentifier,
       "confirm",
+      questionRecord.version,
       JSON.stringify({
         version: questionRecord.version,
         roomIdentifier: request.roomIdentifier,
@@ -513,6 +516,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     options.streamHub.broadcast(
       roomIdentifier,
       "interrupt",
+      task.base_version,
       JSON.stringify({
         version: task.base_version,
         roomIdentifier,

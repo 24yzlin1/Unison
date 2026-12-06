@@ -121,3 +121,20 @@ export interface EchoResult {
   serverReceivedAt: string;
   serverSentAt: string;
 }
+
+// One version_log row joined with the record it references. row_identifier is the
+// insertion order the cross-instance poller resumes from.
+export interface VersionLogFrameRow {
+  row_identifier: number;
+  room_identifier: string;
+  version: number;
+  frame_kind: string;
+  issued_at: string;
+  record_identifier: string | null;
+  record_kind: string | null;
+  author_endpoint_identifier: string | null;
+  display_name: string | null;
+  content: string | null;
+  generation_identifier: string | null;
+  boundary: number | null;
+}

@@ -61,6 +61,42 @@
       "responseType": "SSE"
     },
     {
+      "method": "POST",
+      "path": "/api/rooms/:roomIdentifier/questions",
+      "identity": "endpoint",
+      "responseType": "QuestionResult"
+    },
+    {
+      "method": "POST",
+      "path": "/api/rooms/:roomIdentifier/interrupt",
+      "identity": "endpoint",
+      "responseType": "InterruptResult"
+    },
+    {
+      "method": "GET",
+      "path": "/api/rooms/:roomIdentifier/generation",
+      "identity": "endpoint",
+      "responseType": "GenerationView | null"
+    },
+    {
+      "method": "POST",
+      "path": "/api/rooms/:roomIdentifier/edits",
+      "identity": "endpoint",
+      "responseType": "EditResult"
+    },
+    {
+      "method": "POST",
+      "path": "/api/demo/stream-mode",
+      "identity": "demo",
+      "responseType": "StreamModeResult"
+    },
+    {
+      "method": "POST",
+      "path": "/api/faults/:action",
+      "identity": "demo",
+      "responseType": "FaultResult"
+    },
+    {
       "method": "GET",
       "path": "/api/health",
       "identity": "public",
