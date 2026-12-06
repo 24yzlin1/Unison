@@ -21,7 +21,7 @@
     in_progress: "生成中",
     completed: "已完成",
     interrupted: "已打断",
-    taken_over: "已被接管",
+    taken_over: "已被另一实例接管，正在补齐收尾",
   };
 
   const { params: routeParameters }: { params: Record<string, string> } =
