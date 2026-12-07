@@ -9,6 +9,7 @@ import {
   requestRoomSnapshot,
 } from "@/common/api/room-api";
 import type {
+  ConfirmedFrame,
   Frame,
   RoomSnapshot,
   StreamMode,
@@ -171,6 +172,25 @@ export function applyStaleEditSnapshot(snapshot: RoomSnapshot): void {
   applyConfirmedSnapshot(snapshot);
 }
 
+// Only the confirmed answer ends the streaming text. The service confirms the
+// question first, with the same generation identifier and before the deltas, so
+// closing the draft on it would drop every following delta as a late frame of a
+// closed generation. An edit receipt never clears the text of another
+// generation. The rule is shared by the live frame path and the backfill path,
+// so a confirm recovered by the backfill closes the draft exactly like a live
+// one instead of leaving it frozen with the input lock still on.
+function closeDraftForConfirmedFrame(
+  frame: Pick<ConfirmedFrame, "frameKind" | "record">,
+): void {
+  if (
+    frame.frameKind === "confirm" &&
+    frame.record !== null &&
+    frame.record.kind === "answer"
+  ) {
+    completeDraftGeneration(frame.record.generationIdentifier);
+  }
+}
+
 function applyIncomingFrame(frame: Frame): void {
   // The inbox owns the last-frame-kind reading, so every accepted frame updates
   // it here, before the per-kind handling below.
@@ -186,11 +206,7 @@ function applyIncomingFrame(frame: Frame): void {
       return;
     case "confirm":
     case "edit-receipt": {
-      if (frame.frameKind === "confirm") {
-        // The confirmed answer leaves the temporary layer. An edit receipt
-        // never clears streaming text.
-        completeDraftGeneration(frame.record.generationIdentifier);
-      }
+      closeDraftForConfirmedFrame(frame);
       // Version buffering, duplicate drops and gap detection live in the
       // version inbox. The frame is applied immediately only when it is the
       // next contiguous version.
@@ -280,6 +296,12 @@ async function runBackfill(
           return;
         }
         ingestBackfillPage(pageEnvelope.payload.items);
+        // A confirmed answer that arrived through the backfill closes the draft
+        // too, so a confirm missed on the live stream cannot leave the draft
+        // frozen with the input lock still on.
+        for (const confirmedFrame of pageEnvelope.payload.items) {
+          closeDraftForConfirmedFrame(confirmedFrame);
+        }
         syncConfirmedVersionFromInbox();
         receivedItemCount += pageEnvelope.payload.items.length;
         hasMorePages =
