@@ -165,8 +165,11 @@ def launch_instances(options: LaunchOptions) -> None:
             processes.append(process)
             write_process_identifier(instance_directory, instance_identifier, process.pid)
             print(f"Started {instance_identifier} on port {port} with process {process.pid}.")
-        for index in range(options.instance_count):
-            port = options.base_port + index
+            # Wait for this instance before starting the next one. Two processes
+            # opening the same brand new database at the same moment can make one
+            # of them open it read-only on Windows, and the failure is silent
+            # until the health check times out. A sequential start costs a second
+            # or two per instance and removes the race entirely.
             if not wait_until_healthy(port):
                 raise SystemExit(f"The instance on port {port} did not become healthy in time.")
             print(f"{port} is healthy.")
