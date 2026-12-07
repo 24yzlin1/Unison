@@ -66,10 +66,10 @@ process, and none of them touches the adjudication path. A second call of the
 same one-shot action answers `409`; latency is a tunable value and may be sent
 again.
 
-The router is not registered in `src/main.ts` by this branch: that entry point
-belongs to the backend owner. The exact patch to paste is in
-[`docs/fault-mounting.md`](docs/fault-mounting.md); until it lands, the four
-actions answer `404` while everything else works.
+The router is mounted in `src/main.ts` by PR #8 (`10f3011`); the patch itself
+is recorded in [`docs/fault-mounting.md`](docs/fault-mounting.md). All four
+actions answer `200` on a tree that carries it, and `404` on a `main` that
+predates it.
 
 ## In-flight takeover
 
@@ -90,10 +90,10 @@ values to every instance it starts.
 
 The scanner never writes a record and never touches a version: the closing
 record belongs to the generation layer, which the scanner reaches through an
-injected hook. As with the fault router, the entry point is not wired here —
-[`docs/takeover-wiring.md`](docs/takeover-wiring.md) carries the two blocks to
-paste and the hook contract. Until then a task whose instance dies stays
-`in_progress` forever.
+injected hook. The entry point was handed over the same way —
+[`docs/takeover-wiring.md`](docs/takeover-wiring.md) carries the two blocks and
+the hook contract, and B1 landed them in PR #8 (`10f3011`). Before that merge a
+task whose instance died stayed `in_progress` forever.
 
 ## Concurrency checks
 

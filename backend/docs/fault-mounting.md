@@ -1,8 +1,9 @@
 # Mounting the fault routes
 
-`backend/src/scope/faults-router.ts` is registered nowhere by design: the entry
-point belongs to the backend owner, so this note carries the patch instead of
-the pull request. Nothing in the code below deletes or rewrites an existing
+`backend/src/scope/faults-router.ts` started unregistered: the entry point
+belongs to the backend owner, so this note carried the patch instead of the
+pull request. B1 landed it in PR #8 (`10f3011`), and the four actions answer
+`200` on that branch. Nothing in the code below deletes or rewrites an existing
 line; three additions, four lines of wiring.
 
 ## What to add to `backend/src/main.ts`
