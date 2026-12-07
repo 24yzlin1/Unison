@@ -3,6 +3,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type {
   ConfirmedFrame,
   ConfirmedRecord,
+  FrameKind,
 } from "@/common/api/room-contract";
 import { appendConfirmedRecord } from "@/common/stores/history.svelte";
 import { applyVersionReadings } from "@/common/stores/metadata.svelte";
@@ -32,6 +33,10 @@ export interface VersionInboxState {
   lastBackfillFromVersion: number;
   lastBackfillToVersion: number;
   lastError: string;
+  // Kind of the most recent frame the endpoint accepted, or null before the
+  // first frame of a connection. This reading stays out of the metadata store:
+  // the frame stream owns it, and the per-second polling does not see frames.
+  lastFrameKind: FrameKind | null;
 }
 
 export const versionInbox = $state<VersionInboxState>({
@@ -43,7 +48,16 @@ export const versionInbox = $state<VersionInboxState>({
   lastBackfillFromVersion: 0,
   lastBackfillToVersion: 0,
   lastError: "",
+  lastFrameKind: null,
 });
+
+// Publish the kind of the frame the connection layer just accepted. It is
+// called for every frame, not only the confirmed ones the inbox buffers, so the
+// reading names the latest frame in the whole stream. The inbox owns the value
+// because it already carries the frame-level diagnostics the status page reads.
+export function publishLastFrameKind(frameKind: FrameKind): void {
+  versionInbox.lastFrameKind = frameKind;
+}
 
 // A confirmed record frame: confirm and edit-receipt both advance the version.
 interface RecordFrame {
@@ -125,6 +139,7 @@ export function resetVersionInbox(confirmedVersion: number): void {
   versionInbox.lastBackfillFromVersion = 0;
   versionInbox.lastBackfillToVersion = 0;
   versionInbox.lastError = "";
+  versionInbox.lastFrameKind = null;
 }
 
 // Accept one live confirm or edit-receipt frame. Returns the missing range that

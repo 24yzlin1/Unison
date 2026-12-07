@@ -2,6 +2,7 @@
   import { requestGeneration } from "@/common/api/diagnostics-api";
   import { RESPONSE_CODE_SUCCESS } from "@/common/api/error-codes";
   import type {
+    FrameKind,
     GenerationStatus,
     GenerationView,
   } from "@/common/api/room-contract";
@@ -22,6 +23,16 @@
     completed: "已完成",
     interrupted: "已打断",
     taken_over: "已被另一实例接管，正在补齐收尾",
+  };
+
+  const frameKindLabels: Record<FrameKind, string> = {
+    snapshot: "快照",
+    delta: "逐字增量",
+    confirm: "确认",
+    interrupt: "打断",
+    "edit-receipt": "编辑回执",
+    status: "状态",
+    echo: "回声",
   };
 
   const { params: routeParameters }: { params: Record<string, string> } =
@@ -50,6 +61,11 @@
   );
   const gapLabel: string = $derived(
     `检测 ${versionInbox.gapsDetected} 次 · 请求 ${versionInbox.backfillRequestCount} 次 · 缓冲 ${versionInbox.bufferedFrameCount} 帧`,
+  );
+  const lastFrameKindLabel: string = $derived(
+    versionInbox.lastFrameKind === null
+      ? "—"
+      : frameKindLabels[versionInbox.lastFrameKind],
   );
 
   // A lost connection is shown as an error even though the badge keeps its last
@@ -195,10 +211,11 @@
             补拉提示：{versionInbox.lastError}
           </p>
         {/if}
-        <!-- The last frame kind stays out of the shared store: the alignment was
-             settled as "do not add the field", so this row keeps its placeholder
-             until the page design is revisited. -->
-        <p>最近一次帧类别：—</p>
+        <!-- The last frame kind comes from the version inbox, which owns the
+             frame-level reading. It stays out of the shared metadata store,
+             because the per-second polling reads the status endpoint and never
+             sees a frame. -->
+        <p>最近一次帧类别：{lastFrameKindLabel}</p>
       </div>
     {/if}
   </div>

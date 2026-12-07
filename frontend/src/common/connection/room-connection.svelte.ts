@@ -27,6 +27,7 @@ import {
   markBackfillFinished,
   markBackfillStarted,
   nextBackfillRange,
+  publishLastFrameKind,
   resetVersionInbox,
   versionInbox,
   type BackfillRange,
@@ -171,6 +172,9 @@ export function applyStaleEditSnapshot(snapshot: RoomSnapshot): void {
 }
 
 function applyIncomingFrame(frame: Frame): void {
+  // The inbox owns the last-frame-kind reading, so every accepted frame updates
+  // it here, before the per-kind handling below.
+  publishLastFrameKind(frame.frameKind);
   switch (frame.frameKind) {
     case "snapshot":
       applySnapshot(frame.snapshot);
