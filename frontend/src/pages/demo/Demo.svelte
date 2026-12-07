@@ -7,10 +7,12 @@
     requestFault,
     requestStreamMode,
     type FaultResult,
+    type StreamModeResult,
   } from "@/common/api/diagnostics-api";
   import { RESPONSE_CODE_SUCCESS } from "@/common/api/error-codes";
   import { roomConnection } from "@/common/connection/room-connection.svelte";
   import { identity } from "@/common/stores/identity.svelte";
+  import { applyStreamMode } from "@/common/stores/metadata.svelte";
 
   type DemoState = "idle" | "running" | "interrupted";
   type BeatControl = "none" | "stop-instance" | "stream-mode";
@@ -210,6 +212,11 @@
         message = switchEnvelope.message;
         return;
       }
+      const switchResult: StreamModeResult = switchEnvelope.payload;
+      // The global fallback banner reads the shared store, so the demo console
+      // has to write the switch result there too; otherwise the eighth beat's
+      // "degraded" marker never appears on this page.
+      applyStreamMode(switchResult.streamMode);
       message = "已切换为模拟流。";
       demoState = "running";
     } catch {
