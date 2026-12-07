@@ -28,15 +28,28 @@ export interface ModelStreamClient {
 
 export interface ModelClientOptions {
   apiKey: string | null;
+  // Optional while the configuration layer does not carry these two keys yet. Absent means
+  // "use the provider default below", which is the behaviour this client has always had, so
+  // an existing caller keeps working unchanged.
+  baseUrl?: string | undefined;
+  modelName?: string | undefined;
 }
 
-// The provider address is a constant on purpose: the environment baseline only carries
-// the key, so no extra configuration key is introduced here.
-const MODEL_ENDPOINT: string = "https://api.openai.com/v1/chat/completions";
-const MODEL_NAME: string = "gpt-4o-mini";
+// The provider defaults. They hold the values this client used before the address and the
+// model name became options, and they stay here until the configuration layer owns them.
+// A caller that passes nothing therefore keeps the exact previous behaviour.
+const DEFAULT_MODEL_BASE_URL: string = "https://api.openai.com/v1";
+const DEFAULT_MODEL_NAME: string = "gpt-4o-mini";
+const CHAT_COMPLETIONS_PATH: string = "/chat/completions";
 const MODEL_REQUEST_TIMEOUT_MILLISECONDS: number = 20000;
 const MOCK_CHUNK_INTERVAL_MILLISECONDS: number = 32;
 const MOCK_CHUNK_CHARACTER_COUNT: number = 3;
+
+// The option carries the base only, up to the API version segment. Trailing slashes are
+// dropped here so the path is never doubled, whatever a caller wrote.
+function buildChatCompletionsUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, "") + CHAT_COMPLETIONS_PATH;
+}
 
 // The prerecorded reply. It costs no API call and keeps the whole demo runnable while
 // the provider is unreachable. A tooling script may replace the text later.
@@ -75,7 +88,18 @@ async function* streamMockChunks(signal: AbortSignal): AsyncGenerator<ModelStrea
   }
 }
 
-async function* streamLiveChunks(request: ModelStreamRequest, apiKey: string): AsyncGenerator<ModelStreamChunk> {
+// Everything the live path needs, resolved once by the caller so this generator holds no
+// defaults of its own and no nullable key.
+interface LiveRequestContext {
+  apiKey: string;
+  baseUrl: string;
+  modelName: string;
+}
+
+async function* streamLiveChunks(
+  request: ModelStreamRequest,
+  context: LiveRequestContext,
+): AsyncGenerator<ModelStreamChunk> {
   const requestController: AbortController = new AbortController();
   const abortFromCaller: () => void = (): void => {
     requestController.abort();
@@ -86,14 +110,14 @@ async function* streamLiveChunks(request: ModelStreamRequest, apiKey: string): A
   }, MODEL_REQUEST_TIMEOUT_MILLISECONDS);
 
   try {
-    const response: Response = await fetch(MODEL_ENDPOINT, {
+    const response: Response = await fetch(buildChatCompletionsUrl(context.baseUrl), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${context.apiKey}`,
       },
       body: JSON.stringify({
-        model: MODEL_NAME,
+        model: context.modelName,
         stream: true,
         messages: [{ role: "user", content: request.prompt }],
       }),
@@ -142,6 +166,11 @@ async function* streamLiveChunks(request: ModelStreamRequest, apiKey: string): A
 }
 
 export function createModelStreamClient(options: ModelClientOptions): ModelStreamClient {
+  // The defaults are applied once, at the entry, so the live path receives concrete values
+  // and never has to decide between "configured" and "default" itself.
+  const baseUrl: string = options.baseUrl ?? DEFAULT_MODEL_BASE_URL;
+  const modelName: string = options.modelName ?? DEFAULT_MODEL_NAME;
+
   async function* streamCompletion(request: ModelStreamRequest): AsyncGenerator<ModelStreamChunk> {
     if (request.streamMode === "mock") {
       yield* streamMockChunks(request.signal);
@@ -150,7 +179,7 @@ export function createModelStreamClient(options: ModelClientOptions): ModelStrea
     if (options.apiKey === null || options.apiKey.length === 0) {
       throw new Error("The model API key is missing.");
     }
-    yield* streamLiveChunks(request, options.apiKey);
+    yield* streamLiveChunks(request, { apiKey: options.apiKey, baseUrl, modelName });
   }
   return { streamCompletion };
 }

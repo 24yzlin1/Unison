@@ -57,6 +57,10 @@ export interface GenerationScheduler {
 export interface GenerationSchedulerOptions {
   streamHub: StreamHub;
   modelApiKey: string | null;
+  // Optional until the configuration layer carries these two keys and main.ts passes them.
+  // Absent means the model client falls back to the provider defaults it already used.
+  modelBaseUrl?: string | undefined;
+  modelName?: string | undefined;
   readStreamMode: () => StreamMode;
 }
 
@@ -254,7 +258,11 @@ export function finalizeTakenOverGeneration(
 }
 
 export function createGenerationScheduler(options: GenerationSchedulerOptions): GenerationScheduler {
-  const modelClient: ModelStreamClient = createModelStreamClient({ apiKey: options.modelApiKey });
+  const modelClient: ModelStreamClient = createModelStreamClient({
+    apiKey: options.modelApiKey,
+    baseUrl: options.modelBaseUrl,
+    modelName: options.modelName,
+  });
   const activeStreams: Map<string, AbortController> = new Map<string, AbortController>();
 
   function flushPendingText(state: StreamingState): void {
