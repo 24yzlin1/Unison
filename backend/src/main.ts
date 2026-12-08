@@ -31,6 +31,8 @@ function createApplication(): void {
   const generationScheduler: GenerationScheduler = createGenerationScheduler({
     streamHub,
     modelApiKey: configuration.modelApiKey,
+    modelBaseUrl: configuration.modelBaseUrl,
+    modelName: configuration.modelName,
     readStreamMode: (): "live" | "mock" => streamModeController.current,
   });
   const editService: EditService = createEditService({ streamHub });
