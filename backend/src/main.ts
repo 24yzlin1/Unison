@@ -1,4 +1,5 @@
-import express, { type Express } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
+import { dirname, resolve } from "node:path";
 import { loadConfiguration, type ApplicationConfiguration } from "@/types/config.js";
 import { initializeSchema, openDatabase, type DatabaseConnection } from "@/repos/database.js";
 import { StreamHub } from "@/repos/stream-hub.js";
@@ -6,9 +7,18 @@ import { createHealthRouter } from "@/scope/health-router.js";
 import { createRoomRouter } from "@/scope/room-router.js";
 import { createGenerationRouter } from "@/scope/generation-router.js";
 import { createEditRouter } from "@/scope/edit-router.js";
-import { createGenerationScheduler, type GenerationScheduler } from "@/core/generation.js";
+import { createFaultsRouter } from "@/scope/faults-router.js";
+import { createGenerationScheduler, finalizeTakenOverGeneration, type GenerationScheduler } from "@/core/generation.js";
 import { createEditService, type EditService } from "@/core/edit-service.js";
 import { StreamModeController } from "@/core/stream-mode.js";
+import { FaultController } from "@/core/fault-injection.js";
+import { InstanceHeartbeat, resolveHeartbeatIntervalMilliseconds } from "@/core/heartbeat.js";
+import {
+  TakeoverScanner,
+  resolveTakeoverLeaseMilliseconds,
+  resolveTakeoverScanIntervalMilliseconds,
+  type TakeoverCandidate,
+} from "@/core/takeover.js";
 
 function createApplication(): void {
   const configuration: ApplicationConfiguration = loadConfiguration();
@@ -24,6 +34,32 @@ function createApplication(): void {
     readStreamMode: (): "live" | "mock" => streamModeController.current,
   });
   const editService: EditService = createEditService({ streamHub });
+
+  const faultController: FaultController = new FaultController({
+    connection,
+    instanceIdentifier: configuration.instanceIdentifier,
+    faultInjectionEnabled: configuration.faultInjectionEnabled,
+    instanceDirectoryPath: resolve(dirname(configuration.databasePath), "instances"),
+  });
+
+  const heartbeat: InstanceHeartbeat = new InstanceHeartbeat({
+    connection,
+    instanceIdentifier: configuration.instanceIdentifier,
+    intervalMilliseconds: resolveHeartbeatIntervalMilliseconds(),
+  });
+  heartbeat.start();
+
+  const takeoverScanner: TakeoverScanner = new TakeoverScanner({
+    connection,
+    instanceIdentifier: configuration.instanceIdentifier,
+    leaseMilliseconds: resolveTakeoverLeaseMilliseconds(),
+    scanIntervalMilliseconds: resolveTakeoverScanIntervalMilliseconds(),
+    onTakenOver: (candidate: TakeoverCandidate): void => {
+      finalizeTakenOverGeneration(connection, candidate);
+    },
+  });
+  takeoverScanner.start();
+
   const application: Express = express();
 
   application.use(express.json({ limit: "1mb" }));
@@ -39,6 +75,14 @@ function createApplication(): void {
 
   application.use(
     "/api",
+    async (request: Request, _response: Response, next: NextFunction): Promise<void> => {
+      if (request.path.endsWith("/status")) await faultController.delayBeforeResponse();
+      next();
+    },
+  );
+
+  application.use(
+    "/api",
     createRoomRouter({
       connection,
       instanceIdentifier: configuration.instanceIdentifier,
@@ -46,6 +90,8 @@ function createApplication(): void {
       streamHub,
     }),
   );
+
+  application.use("/api", createFaultsRouter({ faultController }));
 
   application.use(
     "/api",
