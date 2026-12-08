@@ -1,24 +1,25 @@
 # M4 在途接管：装配说明与收尾契约
 
 > 归属：B3（24lywu）｜对象：`backend/src/main.ts` 的所有者（B1）、`core/generation.ts` 的所有者（B2）
-> 基线：`main = ff0c5bd`（2026-12-07 核对；PR #5 已合入，`/questions`、`/edits` 已通）｜本文只说明「谁把什么接到哪里」，不含任何对他人文件的改动
+> 基线：`main = 240289c`（2026-12-08 核对；PR #8、#9 已合入）｜本文只说明「谁把什么接到哪里」，不含任何对他人文件的改动
 > 2026-12-06：第三节两条口径（期望状态作为参数、版本取值）按 B2 的实测结果更正。
+> 2026-12-08：PR #8 合入 `main`，装配落地；PR #9 把 `modelBaseUrl` / `modelName` 接进 scheduler。四条验收已在 `main` 上复测，见第五节末尾。
 
 ## 一、现状
 
-装配补丁在 PR #8（`10f3011`）里，由 B1 完成。判断你的 `main` 有没有走这一步：`main.ts` 里 `use` 了 `createFaultsRouter` 和 `TakeoverScanner` 就是有；没有就说明该合并还没进你的分支，把第二节的两段贴进去即可。
+装配已经在 `main` 上。PR #8（`af57b6b`）合并后，`main.ts` 第 47—63 行先构造 `InstanceHeartbeat` 并 `start()`，紧接着构造 `TakeoverScanner` 并 `start()`，`onTakenOver` 直接调 `finalizeTakenOverGeneration`；PR #9（`240289c`）另外把 `modelBaseUrl` / `modelName` 接进了 scheduler。
 
 | 模块 | 位置 | 现在 |
 |---|---|---|
-| 心跳 | `src/core/heartbeat.ts` | PR #8 里已构造并先启动；未装配时没有写入点 |
-| 接管扫描 | `src/core/takeover.ts` | PR #8 里已构造并后启动，`onTakenOver` 接的是真钩子；未装配时零引用 |
+| 心跳 | `src/core/heartbeat.ts` | `main.ts` 47—52 行：构造后先 `start()` |
+| 接管扫描 | `src/core/takeover.ts` | `main.ts` 54—63 行：后启动，`onTakenOver` → `finalizeTakenOverGeneration` |
 | 持久层 | `src/repos/heartbeat-repository.ts` | 已就绪（表与列在 `database.ts` 中已存在） |
 
 装配之前的行为：停掉一个正在生成的实例后，那条 `generation_tasks` 行会永远停在 `in_progress`，四端刷新看到的是「一直生成中」。这不是代码缺陷，是装配缺失。
 
-装配生效后这一条就消失，双实例实测见第五节末尾。
+装配生效后这一条就消失；`main` 上三实例实测见第五节末尾。
 
-## 二、`main.ts` 需要贴的两段（B1）
+## 二、`main.ts` 里的两段（已由 B1 在 PR #8 落地）
 
 第一段，导入：
 
@@ -163,6 +164,28 @@ snapshot                   → 1 条 question + 1 条 answer（159 字符）
 ```
 
 `boundary = len(content) = 159`，`current_version = 2`，四秒后再查仍是同一条记录。同一轮四个故障动作也全部通过：延迟 305ms（注入 300）、`raise-concurrency` 首次 applied、重复 409、`endpoint-offline` 命中指定端点、`stop-instance` 只影响目标实例。
+
+### 在 `main`（`240289c`）上的复验（2026-12-08）
+
+三实例共用一库、mock 流、端口 3060 / 3061 / 3062，用 `scripts/start_all.py` 一键起，全程没有重启服务：
+
+```
+三个实例健康            → instance-3060 / 3061 / 3062，streamMode=mock
+同一房间三端读数        → version=0 online=3 lag=0（三端完全一致）
+inject-latency 300ms   → /status 实测 0.308s；清零后 0.004s
+raise-concurrency ×2   → 首次 applied=true；重复 code=409
+提问（3060）            → accepted，in_progress，holder=instance-3060
+stop-instance 3060     → applied=true，进程退出
++ 约 2s，3062 日志      → Taken-over generation closed. version=2 boundary=165
+GET /generation（3061） → status=completed，holder 换成 instance-3062
+snapshot               → 1 条 question(39) + 1 条 answer(165)
+再等 4 秒               → 仍为 2 条记录，没有第二条 answer
+endpoint-offline       → applied=true
+```
+
+`boundary = len(content) = 165`，`current_version = 2`。接管由 3062 完成而不是 3061，是抢所有权的正常结果：两个实例同时判过期，条件 UPDATE 只有一个成功，落败方进 `lostRaceIdentifiers`，不重复收尾。
+
+一处要注意：用 `main` 自带的 `start_all.py` 直接起三实例时，会有两个进程以 `SQLITE_READONLY` 崩溃——多个进程同时打开刚建好的库。上面这组数字是用 PR #7 修复后的脚本跑的（改成「起一个、等它健康、再起下一个」）。在 PR #7 合并前，`main` 上的这条验收不稳定。
 
 ## 六、我不做的事
 

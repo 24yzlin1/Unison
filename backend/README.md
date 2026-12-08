@@ -23,6 +23,11 @@ The server creates the SQLite file and its parent directory on startup. A
 missing `MODEL_API_KEY` or `DATABASE_PATH` stops the process with an explicit
 message instead of failing later on the first request.
 
+`MODEL_BASE_URL` and `MODEL_NAME` are optional. Left unset, the client uses
+`https://api.openai.com/v1` and `gpt-4o-mini`; uncomment them in `.env.example`
+to point at another gateway. The base URL must stop at the version segment,
+because the client appends `/chat/completions` itself.
+
 `.env` is a local file: `src/types/config.ts` reads it from the working
 directory. Whether the ignore list covers it depends on a file another owner
 maintains, so keep it out of any commit either way.
@@ -66,10 +71,11 @@ process, and none of them touches the adjudication path. A second call of the
 same one-shot action answers `409`; latency is a tunable value and may be sent
 again.
 
-The router is mounted in `src/main.ts` by PR #8 (`10f3011`); the patch itself
-is recorded in [`docs/fault-mounting.md`](docs/fault-mounting.md). All four
-actions answer `200` on a tree that carries it, and `404` on a `main` that
-predates it.
+The router is mounted in `src/main.ts` since PR #8 (`af57b6b`). All four actions
+answer `200` on `main`, and the latency middleware is registered before the room
+router so `/status` is the delayed path. The patch itself stays in
+[`docs/fault-mounting.md`](docs/fault-mounting.md) as the record of what was
+added.
 
 ## In-flight takeover
 
@@ -90,10 +96,10 @@ values to every instance it starts.
 
 The scanner never writes a record and never touches a version: the closing
 record belongs to the generation layer, which the scanner reaches through an
-injected hook. The entry point was handed over the same way —
-[`docs/takeover-wiring.md`](docs/takeover-wiring.md) carries the two blocks and
-the hook contract, and B1 landed them in PR #8 (`10f3011`). Before that merge a
-task whose instance died stayed `in_progress` forever.
+injected hook. The entry point was handed over the same way and landed in
+PR #8 (`af57b6b`); [`docs/takeover-wiring.md`](docs/takeover-wiring.md) carries
+the two blocks and the hook contract. Before that merge a task whose instance
+died stayed `in_progress` forever.
 
 ## Concurrency checks
 
