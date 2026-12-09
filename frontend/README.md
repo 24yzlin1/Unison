@@ -1,291 +1,125 @@
-# Unison · Frontend
+# Unison 前端
 
-Svelte 5 with runes, Vite, Tailwind v4 and shadcn-svelte. The frontend never
-talks to the model API, never merges concurrent edits and never orders frames
-by a local clock. All of that belongs to the service.
+Unison 是一个群聊工具：用户用设备密钥自动建立身份，创建或加入房间，与房间成员和 Unison AI 一起聊天。前端负责界面与交互，所有状态写入、身份校验和模型调用都由后端完成。
 
-## Requirements
+当前阶段前端只保留首页和身份层，房间相关页面会在此基础上继续补充。
 
-- Node.js 20 or newer.
-- npm. The repository is installed with `npm install`; no global tooling is
-  required.
+## 环境要求
 
-## Commands
+- Node.js 20 或更新版本
+- npm，执行 `npm install` 即可，无需全局工具
+
+## 常用命令
 
 ```bash
-npm install        # install dependencies
-npm run dev        # development server with hot reload
-npm run build      # production bundle in dist/
-npm run preview    # serve the production bundle
-npm run check      # svelte-check + tsc, must report zero errors
-npm run lint       # eslint
-npm run format     # prettier
+npm install        # 安装依赖
+npm run dev        # 开发服务器，支持热更新
+npm run build      # 构建生产包到 dist/
+npm run preview    # 本地预览生产包
+npm run check      # svelte-check 与 tsc，必须零错误
+npm run lint       # eslint 检查
+npm run lint:fix   # 自动修复可修复的 lint 问题
+npm run format     # prettier 格式化
 ```
 
-The merge gate is `npm run check`: `svelte-check` and `tsc --noEmit` must both
-report zero errors. Strict switches are committed in `tsconfig.app.json` and are
-never passed on the command line.
+合并前的质量门槛是 `npm run check`，`svelte-check` 与 `tsc` 都必须零错误。严格编译选项写在 `tsconfig.app.json` 中，不在命令行临时添加。
 
-## Directory layout
+## 目录结构
 
 ```text
 src/
-├── assets/                  static images and fonts
+├── assets/                  静态图片与字体
 ├── common/
-│   ├── api/                 REST client, SSE client, contract guards
-│   ├── components/          shared custom components
-│   ├── config/              instance candidates and endpoint resolution
-│   ├── connection/          room connection manager and its shell host
-│   ├── stores/              shared runes state (*.svelte.ts)
-│   └── utils/               pure helpers
-├── lib/components/ui/       generated shadcn-svelte components (never edit)
-├── pages/                   route pages, grouped by module
-├── App.svelte               shell: header, menu and the route outlet
-├── app.css                  Tailwind entry and design tokens
-└── main.ts                  mount point
+│   ├── api/                 请求客户端、接口定义、响应信封与错误映射
+│   └── stores/              跨页面共享状态(*.svelte.ts)
+├── lib/
+│   ├── components/ui/       shadcn-svelte 生成组件(不要手改)
+│   └── utils.ts             通用工具函数
+├── pages/Home.svelte        首页
+├── App.svelte               外壳：顶栏、抽屉菜单与路由出口
+├── app.css                  Tailwind 入口与设计变量
+├── main.ts                  应用挂载入口
+└── vite-env.d.ts            Vite 环境变量类型
 ```
 
-Only `common/stores/` holds cross-page state. `lib/components/ui` is generated
-code: never edit it. Reusable wrappers live in `common/components/`.
+只有 `common/stores/` 存放跨页面状态。`lib/components/ui` 是生成代码，不要手动修改；需要复用的自定义封装可以新建 `common/components/` 存放。
 
-## Aliases
+## 路径别名
 
-| Alias    | Target      |
+| 别名     | 指向        |
 | -------- | ----------- |
 | `@/*`    | `src/*`     |
 | `$lib/*` | `src/lib/*` |
 
-Both are configured twice, in `vite.config.ts` for the bundler and in
-`tsconfig.app.json` for the type checker. Cross-directory imports must use an
-alias; relative paths such as `../../core` are not allowed.
+两个别名同时在 `vite.config.ts` (打包) 和 `tsconfig.app.json` (类型检查) 中配置。跨目录导入必须使用别名，不允许 `../../` 这类相对路径。
 
-## Routing
+## 路由
 
-Routing uses
-[svelte-spa-router](https://github.com/ItalyPaleAle/svelte-spa-router). The
-route table lives in `App.svelte`; pages never parse `window.location`.
-
-Routes are hash based: `#/rooms/ROOM-4821/history`. Refresh works without
-server rewrites because the browser never sends the hash to the server.
-
-| Path                              | Page            |
-| --------------------------------- | --------------- |
-| `#/`                              | Landing         |
-| `#/rooms/new`                     | Create room     |
-| `#/rooms/join`                    | Join room       |
-| `#/session/restore`               | Restore session |
-| `#/rooms/:roomIdentifier`         | Room board      |
-| `#/rooms/:roomIdentifier/history` | History         |
-| `#/rooms/:roomIdentifier/ask`     | Ask             |
-| `#/rooms/:roomIdentifier/members` | Members         |
-| `#/rooms/:roomIdentifier/status`  | Status          |
-| `#/rooms/:roomIdentifier/outbox`  | Outbox          |
-| `#/rooms/:roomIdentifier/faults`  | Faults          |
-| `#/demo`                          | Demo script     |
-| `#/fallback`                      | Playback        |
-| `#/settings`                      | Settings        |
-| `#/error`                         | Error           |
-
-### Adding a route
-
-1. Add one entry to `routes` in `App.svelte`.
-2. Import the page component.
-3. That is all. The drawer menu picks the route up; unknown paths fall back to
-   the error page.
-
-Static paths are listed before the dynamic room path, so `/rooms/new` and
-`/rooms/join` are never captured as room identifiers.
-
-### Reading route state
+路由使用 [svelte-spa-router](https://github.com/ItalyPaleAle/svelte-spa-router)，采用哈希路由。路由表写在 `App.svelte`：
 
 ```ts
-import { push } from "svelte-spa-router";
-
-const { params: routeParameters }: { params: Record<string, string> } =
-  $props();
-
-const roomIdentifier: string = $derived(
-  routeParameters["roomIdentifier"] ?? "",
-);
-
-push(`/rooms/${roomIdentifier}/history`);
+const routes: RouteDefinition = {
+  "/": Home,
+  "*": Home,
+};
 ```
 
-Route components receive the matched `params` prop. `push`, `pop` and `replace`
-come from `svelte-spa-router`; `router.location` is the current path.
+当前只有首页 `/`，未知路径也会回到首页。抽屉菜单的入口在 `App.svelte` 的 `menuEntries` 中维护。
 
-### Route guard
+新增页面时：
 
-`RoomConnectionHost` replaces the history entry with `#/rooms/join` when the
-connection reports `unauthorized`, so no back entry points at the guarded page.
-The guard is a convenience only: the service validates the endpoint identity and
-the room membership on every request.
+1. 在 `pages/` 下创建页面组件；
+2. 在 `App.svelte` 导入并注册到 `routes`；
+3. 需要出现在菜单时，同步补充 `menuEntries`。
 
-During W1, before the service is running, the join and create pages offer a
-**development-only** "Continue in demo mode" action. It issues a local endpoint
-identifier so the guard and the reconnect path can still be exercised. The
-action is never rendered in a production build, and the normal path always uses
-the identifier issued by `POST /api/rooms/join`.
+页面组件通过 `params` 属性接收路由参数，跳转使用 `svelte-spa-router` 提供的 `push`、`pop`、`replace`。
 
-## Connection lifecycle (M11)
+## 身份流程
 
-`common/connection/roomConnection.svelte.ts` owns one connection per room. It is
-mounted once by `RoomConnectionHost` in the application shell, so moving between
-the board, history and status pages never reopens the stream.
+设备身份由前端生成并保存在浏览器 localStorage 中，键名为 `unison.identity.deviceSecret`，值为 32 字节随机数的十六进制字符串。localStorage 不可用时退化为内存存储，保证当前会话仍可使用。
 
-1. **Snapshot first.** Every attach, including every reconnect, calls
-   `GET /api/rooms/:roomIdentifier/snapshot` before opening the stream. The
-   confirmed history is replaced from that snapshot; draft text is always
-   discarded, never restored.
-2. **Stream second.** `GET /api/rooms/:roomIdentifier/stream` is opened with the
-   endpoint identifier. Missing confirmed frames are fetched through the frames
-   endpoint, because the browser cannot set custom SSE headers.
-   Named SSE events (`confirm`, `delta`, `interrupt`, `status`, …) are parsed
-   and guarded by `parseFrame`; a malformed frame is dropped.
-3. **Confirmed version.** `confirm` and `edit-receipt` append only when the
-   frame version is newer than the last applied version, so a reconnect cannot
-   duplicate a record. Version ordering never uses a local clock.
-4. **Automatic reconnect.** A transport error closes the stream and schedules a
-   retry with exponential backoff (500 ms doubling to 8 s). Browser `offline`
-   moves the state to `offline`; `online` retries immediately.
-5. **Instance switching.** Each failed attempt rotates to the next candidate
-   instance before retrying. The endpoint identifier is persisted, so the new
-   instance recognises the same endpoint, and the snapshot restores the
-   history. The badge instance identifier always comes from `GET /api/health`,
-   never from the URL.
+- 应用挂载时调用 `identity.ensure()`：读取设备密钥，通过 `POST /api/identity` 换取 httpOnly Cookie `unison_session`，并拿到用户资料；
+- 身份默认 24 小时滑动过期，任何通过鉴权的请求都会顺延；
+- 销毁身份调用 `DELETE /api/identity`，清除本地设备密钥后立即重新建立身份，界面不会停留在未登录状态；
+- `identity` store 暴露 `user`、`status`、`errorMessage`，其中 `status` 为 `idle`、`loading`、`ready`、`error` 四种状态。
 
-The exposed state is `phase`, `roomIdentifier`, `instanceIdentifier`,
-`instanceBaseUrl`, `attempt`, `lastConfirmedVersion` and `lastError`. The board
-shows the connection phase in Chinese and offers `重连` and `切换实例` when the
-connection is not healthy.
+## API 客户端
 
-### Two state layers (M12)
+`common/api/` 按职责拆分：
 
-`common/stores/draft.svelte.ts` owns the temporary layer; `history.svelte.ts`
-owns the confirmed layer. The two never share a write path:
+- `endpoints.ts`：集中维护接口路径；
+- `rest-client.ts`：统一请求，负责超时、Cookie、响应信封解析和错误抛出；
+- `response-envelope.ts`：`{ code, message, payload }` 信封定义与守卫；
+- `error-codes.ts`：业务码常量；
+- `messages.ts`：后端英文错误到中文提示的映射；
+- `types.ts`：接口数据类型；
+- `identity.ts`：身份接口封装；
+- `index.ts`：统一导出。
 
-- only a `confirm` frame or a snapshot may append to `history`;
-- only `delta`, `interrupt` and a few local actions may change `draft`;
-- a snapshot or a confirmed answer clears the draft, and a reconnect never
-  restores draft text.
+约定：
 
-A draft carries `generationIdentifier`, `baseVersion`, `pendingText`,
-`lastSequenceNumber`, `generationActive`, `interrupted`, `boundary` and
-`inputLocked`.
+- 所有 JSON 接口都返回 HTTP 200，业务结果放在顶层 `code`；只根据 `code` 分支，不根据 HTTP 状态判断；
+- 请求默认 10 秒超时，并携带 `credentials: "include"`；
+- `ApiError.code` 为 `0` 表示网络错误，`-1` 表示响应格式错误，其余为后端业务码；
+- 当前已封装 `GET /api/health`、`POST /api/identity`、`POST /api/identity/renew`、`DELETE /api/identity`。
 
-Ordering rules for delta frames:
+## 环境变量
 
-1. The first delta of a generation establishes the sequence baseline, so a
-   service that starts at 0 and one that starts at 1 both work.
-2. A sequence number less than or equal to the last applied one is a duplicate
-   or a stale frame and is dropped.
-3. A gap is buffered and flushed as soon as the missing number arrives; the
-   buffer is capped, so a broken generation cannot grow without bound.
-4. A generation that was interrupted or confirmed is recorded as closed. A late
-   delta for a closed generation is dropped and can never reopen the draft.
-
-Interrupt and boundary:
-
-- on `interrupt`, the active text moves to `interruptedText`, truncated to the
-  server `boundary`, and `pendingText` is cleared. Every endpoint slices the
-  same received text at the same server boundary, so the four screens stop at
-  the same character even when their streams arrived at different times;
-- if the boundary is larger than the text this endpoint already received, the
-  available text is kept: the client never invents characters;
-- the boundary unit is the JavaScript string index (UTF-16 code unit). The
-  contract must use the same unit; ASCII and BMP text such as Chinese behave
-  identically in both counting schemes.
-
-The board renders `Draft` and `Confirmed history` as two separate sections; the
-history page states that draft text never appears there. The ask page locks its
-input after sending and unlocks it on interrupt.
-
-### Version inbox (M13)
-
-`common/connection/versionInbox.svelte.ts` keeps the confirmed layer contiguous.
-Confirmed class frames can arrive out of order across instances, so the inbox
-never appends a version that is ahead of the local one:
-
-1. `lastAppliedVersion` starts at the snapshot version.
-2. A frame with a smaller or equal version is a duplicate or stale frame and is
-   dropped.
-3. A frame with the next version is applied, then every buffered frame that is
-   now contiguous is drained.
-4. A frame with a larger version waits in a buffer. The smallest buffered
-   version defines the missing range `[lastAppliedVersion + 1, smallest - 1]`.
-5. The connection manager calls
-   `GET /api/rooms/:roomIdentifier/frames?fromVersion=&toVersion=&page=&pageSize=`
-   for that range, pages until `receivedItems >= total`, and feeds every page
-   back into the inbox. A frame returned out of order inside a page is sorted by
-   version before it is applied.
-6. When the range is complete, the buffered frames drain and a newly exposed gap
-   is fetched in the same run. Ranges are capped, and a range that makes no
-   version progress fails instead of looping forever.
-7. A snapshot resets the inbox to the new baseline and drops every buffered
-   frame, so a reconnect can never replay old work.
-
-Rules that are easy to get wrong:
-
-- only `confirm` and `edit-receipt` advance the confirmed version; `interrupt`
-  is applied to the draft layer but is not a versioned fact;
-- the backfill endpoint returns confirmed class frames only. Delta frames are
-  never replayed, so a missing delta is not recoverable — it belongs to the
-  temporary layer and is re-generated or lost with its generation;
-- the inbox uses the server version as the only order; arrival time, page order
-  and the local clock never decide;
-- the page size comes from the response, not from the request, so a service
-  that caps pages still paginates correctly.
-
-The exposed state is `lastAppliedVersion`, `bufferedFrameCount`, `gapsDetected`,
-`backfillRequestCount`, `backfillActive`, `lastBackfillFromVersion`,
-`lastBackfillToVersion` and `lastError`. The board shows
-`检测到版本缺口，已请求缺失帧。` while a range is in flight, and the failure
-message returned by the service when a range cannot be loaded. A failed
-range leaves the buffered frames in place; reconnecting pulls a fresh snapshot
-and resets the inbox.
-
-### Instances and the development proxy
-
-Copy `.env.example` to `.env.local` and adjust it:
+复制 `.env.example` 为 `.env.local` 或 `.env` 后按需修改：
 
 ```bash
-# Comma separated absolute instance base URLs. Empty means the page origin.
-VITE_INSTANCE_URLS=http://192.168.1.5:3001,http://192.168.1.5:3002
+# 浏览器访问的接口前缀，保持 /api 让 Vite 代理转发
+VITE_API_BASE=/api
 
-# Backend target of the Vite development proxy (dev server only).
+# Vite 开发代理的后端地址，只在开发服务器生效
 UNISON_BACKEND_URL=http://127.0.0.1:3000
 ```
 
-With a single instance, leave `VITE_INSTANCE_URLS` empty: the browser calls
-`/api` on the page origin and Vite proxies it to `UNISON_BACKEND_URL`.
+浏览器请求 `VITE_API_BASE` (默认 `/api`)，开发时由 Vite 把 `/api` 代理到 `UNISON_BACKEND_URL`。只有后端为该来源配置了 CORS 时，才把 `VITE_API_BASE` 设为绝对地址。Vite 只向浏览器暴露 `VITE_` 前缀的变量。
 
-With several instances, the list must use absolute URLs. Because the browser
-then calls another origin directly, the backend instances must return CORS
-headers (`Access-Control-Allow-Origin` and the `X-Endpoint-Identifier` request
-header) for LAN access, or the frontend must be served by each instance itself.
-This is a backend requirement for B1, not something the frontend can work
-around.
+## 代码约定
 
-## State ownership
-
-| Store      | Owner | Content                                           |
-| ---------- | ----- | ------------------------------------------------- |
-| `identity` | F1    | endpoint identifier, display name, room, instance |
-| `draft`    | F1    | streaming draft frames and optimistic local edits |
-| `history`  | F1    | confirmed records only, ordered by server version |
-| `outbox`   | F1    | offline actions with their `baseVersion`          |
-| `metadata` | F1    | the five badge readings, all from the service     |
-
-F1 defines these stores. F2 and F3 consume them read-only. `draft` and `history`
-are never mixed: draft text is displayed, never persisted, and never used for
-version decisions.
-
-## Contract notes
-
-- Every REST endpoint returns `ResponseEnvelope<TPayload>` with HTTP 200. Branch
-  on the top-level `code` only; never on the HTTP status and never on
-  `payload.code`.
-- The SSE stream at `GET /api/rooms/:roomIdentifier/stream` is the only endpoint
-  that does not use the envelope.
-- All comments and log lines are English, in the style of the Python standard
-  library. Page copy is Chinese; service error messages stay English.
+- 页面文案使用中文，代码注释、日志和后端报错使用英文；
+- 禁止魔法缩写，例如 `idx`、`cnt`，一律使用完整单词；
+- `lib/components/ui` 为生成组件，不手动修改；
+- 跨页面状态统一放在 `common/stores/`，页面不直接持有全局状态。

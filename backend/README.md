@@ -1,138 +1,97 @@
-# Unison Backend
+# Unison 后端
 
-Express 5 and TypeScript service that owns the single authoritative version
-sequence for every room. Four terminals join one room, the model streams through
-the server, and every committed change is versioned in one place. The server is
-the only writer, so no endpoint or instance ever adjudicates a conflict.
+Unison 是一个群聊产品：用户用设备密钥自动建立身份，创建或加入房间，与房间成员和 Unison AI 一起聊天。后端是唯一的状态写入方，SQLite 单文件保存全部用户、房间、成员与消息。
 
-## Requirements
+## 环境要求
 
-- Node.js 20 or newer
-- Python 3.11 or newer (tooling scripts only)
+- Node.js 20 或更新版本
 
-## First run
+## 首次启动
 
 ```bash
 npm install
 cp .env.example .env
-# Fill MODEL_API_KEY, or set MOCK_STREAM_ENABLED=true to skip the key.
+# 填入 MODEL_API_KEY
 npm run dev
 ```
 
-The server creates the SQLite file and its parent directory on startup. A
-missing `MODEL_API_KEY` or `DATABASE_PATH` stops the process with an explicit
-message instead of failing later on the first request.
+启动时会自动创建 SQLite 文件及其父目录。缺少 `MODEL_API_KEY` 或 `DATABASE_PATH` 会直接停止进程并给出英文提示，不会等到第一个请求才失败。
 
-`MODEL_BASE_URL` and `MODEL_NAME` are optional. Left unset, the client uses
-`https://api.openai.com/v1` and `gpt-4o-mini`; uncomment them in `.env.example`
-to point at another gateway. The base URL must stop at the version segment,
-because the client appends `/chat/completions` itself.
+## 配置
 
-`.env` is a local file: `src/types/config.ts` reads it from the working
-directory. Whether the ignore list covers it depends on a file another owner
-maintains, so keep it out of any commit either way.
+| 变量                        | 默认值                        | 说明                                                               |
+| --------------------------- | ----------------------------- | ------------------------------------------------------------------ |
+| `MODEL_API_KEY`             | 无，必填                      | 模型服务的 API Key                                                 |
+| `MODEL_BASE_URL`            | `https://api.deepseek.com/v1` | 模型网关地址，必须停在版本段，客户端会自行追加 `/chat/completions` |
+| `MODEL_NAME`                | `deepseek-chat`               | 模型名称                                                           |
+| `DATABASE_PATH`             | 无，必填                      | SQLite 文件路径，父目录会自动创建                                  |
+| `IDENTITY_TTL_HOURS`        | `24`                          | 身份有效期，单位小时，滑动过期                                     |
+| `AI_TRIGGER_AFTER_MESSAGES` | `3`                           | 累计多少条人类消息后开始尝试触发 AI                                |
+| `AI_TRIGGER_PROBABILITY`    | `0.6`                         | 每次触发尝试的概率                                                 |
+| `AI_COOLDOWN_SECONDS`       | `10`                          | 两次触发尝试之间的冷却时间                                         |
+| `HOST`                      | `0.0.0.0`                     | 监听地址                                                           |
+| `PORT`                      | `3000`                        | 监听端口                                                           |
 
-## Several instances on one machine
+## 身份
+
+前端生成设备密钥并保存在 localStorage，通过 `POST /api/identity` 换取 httpOnly Cookie `unison_session`。身份默认 24 小时滑动过期：任何通过鉴权的请求都会顺延过期时间。服务端每分钟清理一次过期身份，其拥有的房间、消息和成员关系会一并删除，房间内其他成员通过 SSE 收到 `room-destroyed`。
+
+- `POST /api/identity`：用设备密钥换取会话；
+- `POST /api/identity/renew`：续期当前会话；
+- `DELETE /api/identity`：销毁当前身份及其数据。
+
+## 房间与消息
+
+- `GET /api/rooms`：当前用户已加入的房间；
+- `POST /api/rooms`：创建房间；
+- `GET /api/rooms/:roomId`：房间详情；
+- `POST /api/rooms/:roomId/join`、`POST /api/rooms/:roomId/leave`：加入或离开房间；
+- `DELETE /api/rooms/:roomId`：销毁房间；
+- `GET /api/rooms/:roomId/export?format=markdown|json`：导出聊天记录；
+- `GET /api/rooms/:roomId/messages?afterSequence=&limit=`：按序号增量拉取消息；
+- `POST /api/rooms/:roomId/messages`：发送消息，需携带 `content` 与 `clientMessageIdentifier`，同一用户在同一房间内重复提交相同标识不会产生重复消息。
+
+消息在房间内使用单调递增的 `sequence` 排序，客户端始终以服务端序号为准，不使用本地时钟排序。
+
+## AI 回复
+
+AI 回复不做流式输出。生成完成后一次性写入消息；生成失败时写入一条 `status = failed` 的英文错误消息。生成期间只广播临时事件 `ai-typing`，不落库；人类消息可以随时继续发送。每个房间同时最多一个在途生成，销毁房间或身份时会中止对应生成。
+
+## 实时推送
+
+`GET /api/rooms/:roomId/stream` 提供 SSE：
+
+- 事件 `message-created`：新增消息，`id` 为消息序号；
+- 事件 `ai-typing`：AI 正在生成；
+- 事件 `room-destroyed`：房间被销毁。
+
+连接支持 `afterSequence` 查询参数和 `Last-Event-ID` 请求头，建立连接后会先补齐缺失消息，再推送实时事件。服务端每 15 秒发送一次注释 keep-alive。
+
+## 接口约定
+
+- 除导出接口和 SSE 外，所有 JSON 接口都返回 HTTP 200，响应体为 `{ code, message, payload }`；只根据顶层 `code` 判断业务结果；
+- 导出接口直接返回文件内容，并设置 `Content-Disposition`；
+- SSE 接口不使用响应信封；
+- 错误提示、日志和代码注释使用英文，面向用户的文档使用中文。
+
+## 目录
+
+```text
+src/types/    数据行、请求响应与配置类型
+src/repos/    SQLite 访问、模型客户端、SSE 连接池
+src/core/     身份、房间、消息与 AI 调度
+src/scope/    HTTP 路由、参数校验、响应包装
+src/index.ts  唯一入口
+```
+
+跨层导入只使用 `@/` 别名，路由只在 `src/index.ts` 装配。
+
+## 校验与格式化
 
 ```bash
-python scripts/start_all.py --instances 3 --base-port 3000 --mock
+npm run typecheck    # tsc 类型检查
+npm run lint         # eslint 检查
+npm run lint:fix     # 自动修复 lint 问题
+npm run format       # prettier 格式化
+npm run format:check # 只检查格式，不写入
 ```
-
-Every instance listens on its own port, carries its own identity, and shares one
-database. The launcher writes `.data/instances/<instanceIdentifier>.pid` so that
-fault injection can stop an instance the request did not reach. Press Ctrl+C to
-stop all of them at once.
-
-`DATA`/`.data` is used for the default database path on purpose: `backend/.gitignore`
-already ignores `.data`, so the tooling needs no new ignore rule in a file other
-owners also edit.
-
-## Seed data
-
-```bash
-python scripts/seed.py --database ./.data/unison.sqlite
-```
-
-The schema belongs to `src/repos/database.ts` alone. The seed script only
-inserts rows and refuses to run against a file without that schema, so a schema
-change never has to be made twice.
-
-## Fault injection
-
-```bash
-python scripts/fault_injection.py --action raise-concurrency --concurrent-rooms 30
-python scripts/fault_injection.py --action inject-latency --latency 800
-python scripts/fault_injection.py --action endpoint-offline --target-endpoint ENDPOINT-...
-python scripts/fault_injection.py --action stop-instance --target-instance instance-3001
-```
-
-All four actions take effect while the system runs. None of them restarts a
-process, and none of them touches the adjudication path. A second call of the
-same one-shot action answers `409`; latency is a tunable value and may be sent
-again.
-
-The router is mounted in `src/main.ts` since PR #8 (`af57b6b`). All four actions
-answer `200` on `main`, and the latency middleware is registered before the room
-router so `/status` is the delayed path. The patch itself stays in
-[`docs/fault-mounting.md`](docs/fault-mounting.md) as the record of what was
-added.
-
-## In-flight takeover
-
-A generation task carries a `last_heartbeat_at` timestamp. Every instance writes
-one liveness row for itself and refreshes every `in_progress` task it still
-holds, once per second. When a task has not been refreshed for two seconds,
-another instance claims it with one conditional update, so exactly one instance
-wins and no round is ever resumed twice.
-
-```
-TAKEOVER_LEASE_MILLISECONDS=2000        # silence that makes a task claimable
-HEARTBEAT_INTERVAL_MILLISECONDS=1000    # must stay below the lease
-TAKEOVER_SCAN_INTERVAL_MILLISECONDS=1000
-```
-
-`python scripts/start_all.py --lease-ms 2000 --heartbeat-ms 1000` passes both
-values to every instance it starts.
-
-The scanner never writes a record and never touches a version: the closing
-record belongs to the generation layer, which the scanner reaches through an
-injected hook. The entry point was handed over the same way and landed in
-PR #8 (`af57b6b`); [`docs/takeover-wiring.md`](docs/takeover-wiring.md) carries
-the two blocks and the hook contract. Before that merge a task whose instance
-died stayed `in_progress` forever.
-
-## Concurrency checks
-
-```bash
-python scripts/concurrency_test.py --workers 10
-```
-
-Three phases fire from one barrier so the requests overlap: room creation, a
-single accepted generation per room, and one winning edit per base version with
-consecutive versions. A phase whose route is not mounted yet answers `404` and
-is reported as skipped; `--strict` turns that skip into a failure, which is what
-the gate run wants. Start the server with `MOCK_STREAM_ENABLED=true`, otherwise
-the generation phase waits on a real model.
-
-## Checks
-
-```bash
-npm run typecheck
-npx pyright
-```
-
-Both sides must report zero errors before a merge.
-
-## Layout
-
-```
-src/types/     contracts and configuration model
-src/repos/     SQLite access, model client, stream hub
-src/core/      business rules: adjudication, generation, fault decisions
-src/scope/     HTTP routes and request validation
-src/main.ts    the only entry point
-scripts/       Python tooling: seed, launcher, fault injection
-```
-
-Import across layers with the `@/` alias only. Routes are assembled in
-`src/main.ts` and nowhere else.

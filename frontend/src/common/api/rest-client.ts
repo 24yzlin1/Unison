@@ -1,111 +1,133 @@
-import { RESPONSE_CODE_SUCCESS } from "@/common/api/error-codes";
+// Unified REST request client.
+//
+// Branch order is fixed:
+//   1. Transport failure / timeout  → ApiError(0, network message)
+//   2. Response is not JSON         → ApiError(-1, malformed message)
+//   3. Missing code / message       → same as above
+//   4. code === 200                 → return the payload
+//   5. Any other business code      → surface the backend message, fall back
+//                                     by code when the message is empty
+//
+// HTTP status is never read: every endpoint answers HTTP 200 and carries the
+// business result in the envelope. The session cookie is sent with
+// `credentials: "include"`; no page or store sets headers itself.
+import { RESPONSE_CODE_SUCCESS } from "./error-codes";
 import {
-  isResponseEnvelope,
-  type ResponseEnvelope,
-} from "@/common/api/response-envelope";
+  MALFORMED_RESPONSE_MESSAGE,
+  NETWORK_ERROR_MESSAGE,
+  resolveMessage,
+} from "./messages";
+import { ApiError } from "./types";
+import type { ResponseEnvelope } from "./response-envelope";
 
-export type HttpMethod = "GET" | "POST";
+const DEFAULT_TIMEOUT_MILLISECONDS = 10000;
 
-export interface RestRequest<TPayload> {
-  url: string;
-  method: HttpMethod;
-  guardPayload: (candidate: unknown) => candidate is TPayload;
-  endpointIdentifier?: string;
+const BASE_URL = normalizeBase(import.meta.env.VITE_API_BASE ?? "/api");
+
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export interface RequestOptions {
+  method?: HttpMethod;
+  /** Serialized only when provided; ignored for GET. */
   body?: unknown;
+  /** Caller-owned cancellation signal, chained with the timeout signal. */
   signal?: AbortSignal;
-  timeoutMilliseconds?: number;
+  /** Defaults to 10 seconds. */
+  timeoutMs?: number;
 }
 
-// Raised when the request never produced a readable envelope: the service was
-// unreachable, the connection timed out, or the body was not the agreed shape.
-// Callers treat this as a connection problem and retry; business failures are
-// carried by the envelope code instead.
-export class NetworkRequestError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "NetworkRequestError";
+function normalizeBase(value: string): string {
+  const trimmed = value.replace(/\/+$/, "");
+  return trimmed.length === 0 ? "/api" : trimmed;
+}
+
+function normalizePath(path: string): string {
+  return path.startsWith("/") ? path : `/${path}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isEnvelopeShape(value: unknown): value is ResponseEnvelope<unknown> {
+  if (!isRecord(value)) {
+    return false;
   }
+  return typeof value.code === "number" && typeof value.message === "string";
 }
 
-const DEFAULT_TIMEOUT_MILLISECONDS = 5000;
+function unwrap<TPayload>(text: string): TPayload {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ApiError(-1, MALFORMED_RESPONSE_MESSAGE);
+  }
 
-function buildHeaders(
-  endpointIdentifier: string | undefined,
-  hasBody: boolean,
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
+  if (!isEnvelopeShape(parsed)) {
+    throw new ApiError(-1, MALFORMED_RESPONSE_MESSAGE);
+  }
+
+  if (parsed.code === RESPONSE_CODE_SUCCESS) {
+    return parsed.payload as TPayload;
+  }
+
+  throw new ApiError(parsed.code, resolveMessage(parsed.code, parsed.message));
+}
+
+export async function request<TPayload>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<TPayload> {
+  const method = options.method ?? "GET";
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MILLISECONDS;
+  const target = normalizePath(path);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
+  const onAbort = (): void => {
+    controller.abort();
   };
-  if (endpointIdentifier !== undefined) {
-    headers["X-Endpoint-Identifier"] = endpointIdentifier;
+
+  if (options.signal !== undefined) {
+    if (options.signal.aborted) {
+      controller.abort();
+    } else {
+      options.signal.addEventListener("abort", onAbort);
+    }
   }
-  if (hasBody) {
+
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (method !== "GET" && options.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
-  return headers;
-}
 
-// Generic REST request. It sends the endpoint identity header, unwraps the
-// response envelope with a payload guard and returns the typed envelope.
-// Business code branches on the top-level code only; HTTP status codes and
-// payload.code are never read.
-export async function requestEnvelope<TPayload>(
-  request: RestRequest<TPayload>,
-): Promise<ResponseEnvelope<TPayload>> {
-  const hasBody: boolean = request.body !== undefined;
-  const requestInit: RequestInit = {
-    method: request.method,
-    headers: buildHeaders(request.endpointIdentifier, hasBody),
-  };
-  if (hasBody) {
-    requestInit.body = JSON.stringify(request.body);
-  }
-
-  const timeoutSignal: AbortSignal = AbortSignal.timeout(
-    request.timeoutMilliseconds ?? DEFAULT_TIMEOUT_MILLISECONDS,
-  );
-  requestInit.signal =
-    request.signal === undefined
-      ? timeoutSignal
-      : AbortSignal.any([request.signal, timeoutSignal]);
-
-  let response: Response;
   try {
-    response = await fetch(request.url, requestInit);
-  } catch {
-    if (request.signal?.aborted === true) {
-      throw new NetworkRequestError("The request was cancelled.");
+    const response = await fetch(`${BASE_URL}${target}`, {
+      method,
+      headers,
+      body:
+        method === "GET" || options.body === undefined
+          ? undefined
+          : JSON.stringify(options.body),
+      credentials: "include",
+      signal: controller.signal,
+    });
+
+    const text = await response.text();
+    return unwrap<TPayload>(text);
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
     }
-    if (timeoutSignal.aborted) {
-      throw new NetworkRequestError("The service did not answer in time.");
+    throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+  } finally {
+    clearTimeout(timer);
+    if (options.signal !== undefined) {
+      options.signal.removeEventListener("abort", onAbort);
     }
-    throw new NetworkRequestError("The service could not be reached.");
   }
-
-  let parsedBody: unknown;
-  try {
-    parsedBody = await response.json();
-  } catch {
-    throw new NetworkRequestError(
-      "The service returned an unreadable response.",
-    );
-  }
-
-  if (!isResponseEnvelope(parsedBody, request.guardPayload)) {
-    throw new NetworkRequestError(
-      "The service returned an unexpected response.",
-    );
-  }
-  return parsedBody;
-}
-
-// Convenience wrapper for the success branch. Returns the payload when the
-// top-level code reports success and the payload exists.
-export function unwrapSuccessPayload<TPayload>(
-  envelope: ResponseEnvelope<TPayload>,
-): TPayload | null {
-  if (envelope.code === RESPONSE_CODE_SUCCESS && envelope.payload !== null) {
-    return envelope.payload;
-  }
-  return null;
 }

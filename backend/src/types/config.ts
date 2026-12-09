@@ -1,33 +1,29 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-// Defaults used when the model keys are absent. The model client strips a trailing
-// slash and appends /chat/completions, so the base URL stops at the version segment.
-const DEFAULT_MODEL_BASE_URL: string = "https://api.openai.com/v1";
-const DEFAULT_MODEL_NAME: string = "gpt-4o-mini";
+// Defaults for the model gateway. The client appends /chat/completions to the
+// base URL, so the configured value must stop at the version segment.
+const DEFAULT_MODEL_BASE_URL: string = "https://api.deepseek.com/v1";
+const DEFAULT_MODEL_NAME: string = "deepseek-chat";
+const DEFAULT_IDENTITY_TIME_TO_LIVE_HOURS: number = 24;
+const DEFAULT_AI_TRIGGER_AFTER_MESSAGES: number = 3;
+const DEFAULT_AI_TRIGGER_PROBABILITY: number = 0.6;
+const DEFAULT_AI_COOLDOWN_SECONDS: number = 10;
+const MILLISECONDS_PER_HOUR: number = 60 * 60 * 1000;
+const MILLISECONDS_PER_SECOND: number = 1000;
 
 export interface ApplicationConfiguration {
-  modelApiKey: string | null;
+  modelApiKey: string;
   modelBaseUrl: string;
   modelName: string;
   databasePath: string;
-  mockStreamEnabled: boolean;
   host: string;
   port: number;
-  faultInjectionEnabled: boolean;
   instanceIdentifier: string;
-}
-
-interface RawEnvironment {
-  MODEL_API_KEY: string | undefined;
-  MODEL_BASE_URL: string | undefined;
-  MODEL_NAME: string | undefined;
-  DATABASE_PATH: string | undefined;
-  MOCK_STREAM_ENABLED: string | undefined;
-  HOST: string | undefined;
-  PORT: string | undefined;
-  FAULT_INJECTION_ENABLED: string | undefined;
-  INSTANCE_IDENTIFIER: string | undefined;
+  identityTimeToLiveMilliseconds: number;
+  aiTriggerAfterMessages: number;
+  aiTriggerProbability: number;
+  aiCooldownMilliseconds: number;
 }
 
 function loadDotEnvFile(path: string): void {
@@ -48,74 +44,133 @@ function loadDotEnvFile(path: string): void {
   }
 }
 
-function parseBoolean(value: string | undefined, fallback: boolean): boolean {
-  if (value === undefined) return fallback;
-  return value.toLowerCase() === "true";
+function parseRequiredString(value: string | undefined, key: string): string {
+  const candidate: string = (value ?? "").trim();
+  if (candidate.length === 0)
+    throw new Error(
+      `The ${key} value is missing. Set ${key} in the environment.`,
+    );
+  return candidate;
 }
 
 function parseModelBaseUrl(value: string | undefined): string {
   const candidate: string = (value ?? "").trim();
-  const modelBaseUrl: string = candidate.length === 0 ? DEFAULT_MODEL_BASE_URL : candidate;
+  const modelBaseUrl: string =
+    candidate.length === 0 ? DEFAULT_MODEL_BASE_URL : candidate;
   let parsed: URL;
   try {
     parsed = new URL(modelBaseUrl);
   } catch {
-    throw new Error("The model base URL is invalid. Set MODEL_BASE_URL to an http or https URL.");
+    throw new Error(
+      "The model base URL is invalid. Set MODEL_BASE_URL to an http or https URL.",
+    );
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("The model base URL is invalid. Set MODEL_BASE_URL to an http or https URL.");
+    throw new Error(
+      "The model base URL is invalid. Set MODEL_BASE_URL to an http or https URL.",
+    );
   }
   if (parsed.pathname.replace(/\/+$/, "").endsWith("/chat/completions")) {
-    throw new Error("The model base URL must stop at the version segment. Do not include /chat/completions.");
+    throw new Error(
+      "The model base URL must stop at the version segment. Do not include /chat/completions.",
+    );
   }
   return modelBaseUrl;
 }
 
-function parseModelName(value: string | undefined): string {
+function parseNumberWithRange(
+  value: string | undefined,
+  fallback: number,
+  key: string,
+  minimum: number,
+  maximum: number,
+  integerOnly: boolean,
+): number {
   const candidate: string = (value ?? "").trim();
-  return candidate.length === 0 ? DEFAULT_MODEL_NAME : candidate;
+  if (candidate.length === 0) return fallback;
+  const parsed: number = Number(candidate);
+  if (!Number.isFinite(parsed))
+    throw new Error(`The ${key} value is invalid. Set ${key} to a number.`);
+  if (integerOnly && !Number.isInteger(parsed)) {
+    throw new Error(`The ${key} value is invalid. Set ${key} to an integer.`);
+  }
+  if (parsed < minimum || parsed > maximum) {
+    throw new Error(
+      `The ${key} value is invalid. Set ${key} to a number between ${minimum} and ${maximum}.`,
+    );
+  }
+  return parsed;
 }
 
 export function loadConfiguration(): ApplicationConfiguration {
   loadDotEnvFile(resolve(process.cwd(), ".env"));
-  const environment: RawEnvironment = {
-    MODEL_API_KEY: process.env["MODEL_API_KEY"],
-    MODEL_BASE_URL: process.env["MODEL_BASE_URL"],
-    MODEL_NAME: process.env["MODEL_NAME"],
-    DATABASE_PATH: process.env["DATABASE_PATH"],
-    MOCK_STREAM_ENABLED: process.env["MOCK_STREAM_ENABLED"],
-    HOST: process.env["HOST"],
-    PORT: process.env["PORT"],
-    FAULT_INJECTION_ENABLED: process.env["FAULT_INJECTION_ENABLED"],
-    INSTANCE_IDENTIFIER: process.env["INSTANCE_IDENTIFIER"],
-  };
-  const mockStreamEnabled: boolean = parseBoolean(environment.MOCK_STREAM_ENABLED, false);
-  const modelApiKey: string | null = environment.MODEL_API_KEY ?? null;
 
-  if (!mockStreamEnabled && (modelApiKey === null || modelApiKey.length === 0)) {
-    throw new Error("The model API key is missing. Set MODEL_API_KEY or enable MOCK_STREAM_ENABLED.");
-  }
-  const modelBaseUrl: string = parseModelBaseUrl(environment.MODEL_BASE_URL);
-  const modelName: string = parseModelName(environment.MODEL_NAME);
-  const databasePath: string = environment.DATABASE_PATH ?? "";
-  if (databasePath.length === 0) {
-    throw new Error("The database path is missing. Set DATABASE_PATH in the environment.");
-  }
-  const portText: string = environment.PORT ?? "3000";
-  const port: number = Number.parseInt(portText, 10);
-  if (Number.isNaN(port) || port <= 0 || port > 65535) {
-    throw new Error("The port value is invalid. Set PORT to a number between 1 and 65535.");
-  }
-  const instanceIdentifier: string = environment.INSTANCE_IDENTIFIER ?? `instance-${port}`;
+  const modelApiKey: string = parseRequiredString(
+    process.env["MODEL_API_KEY"],
+    "MODEL_API_KEY",
+  );
+  const modelBaseUrl: string = parseModelBaseUrl(process.env["MODEL_BASE_URL"]);
+  const modelNameCandidate: string = (process.env["MODEL_NAME"] ?? "").trim();
+  const modelName: string =
+    modelNameCandidate.length === 0 ? DEFAULT_MODEL_NAME : modelNameCandidate;
+  const databasePath: string = parseRequiredString(
+    process.env["DATABASE_PATH"],
+    "DATABASE_PATH",
+  );
+  const host: string = (process.env["HOST"] ?? "0.0.0.0").trim();
+  const port: number = parseNumberWithRange(
+    process.env["PORT"],
+    3000,
+    "PORT",
+    1,
+    65535,
+    true,
+  );
+  const identityTimeToLiveHours: number = parseNumberWithRange(
+    process.env["IDENTITY_TTL_HOURS"],
+    DEFAULT_IDENTITY_TIME_TO_LIVE_HOURS,
+    "IDENTITY_TTL_HOURS",
+    1,
+    24 * 30,
+    true,
+  );
+  const aiTriggerAfterMessages: number = parseNumberWithRange(
+    process.env["AI_TRIGGER_AFTER_MESSAGES"],
+    DEFAULT_AI_TRIGGER_AFTER_MESSAGES,
+    "AI_TRIGGER_AFTER_MESSAGES",
+    1,
+    100,
+    true,
+  );
+  const aiTriggerProbability: number = parseNumberWithRange(
+    process.env["AI_TRIGGER_PROBABILITY"],
+    DEFAULT_AI_TRIGGER_PROBABILITY,
+    "AI_TRIGGER_PROBABILITY",
+    0,
+    1,
+    false,
+  );
+  const aiCooldownSeconds: number = parseNumberWithRange(
+    process.env["AI_COOLDOWN_SECONDS"],
+    DEFAULT_AI_COOLDOWN_SECONDS,
+    "AI_COOLDOWN_SECONDS",
+    0,
+    24 * 60 * 60,
+    true,
+  );
+
   return {
     modelApiKey,
     modelBaseUrl,
     modelName,
     databasePath,
-    mockStreamEnabled,
-    host: environment.HOST ?? "0.0.0.0",
+    host,
     port,
-    faultInjectionEnabled: parseBoolean(environment.FAULT_INJECTION_ENABLED, true),
-    instanceIdentifier,
+    instanceIdentifier: `instance-${port}`,
+    identityTimeToLiveMilliseconds:
+      identityTimeToLiveHours * MILLISECONDS_PER_HOUR,
+    aiTriggerAfterMessages,
+    aiTriggerProbability,
+    aiCooldownMilliseconds: aiCooldownSeconds * MILLISECONDS_PER_SECOND,
   };
 }

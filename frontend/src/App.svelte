@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { ModeWatcher } from "mode-watcher";
   import Router, {
     pop,
@@ -6,37 +7,22 @@
     router,
     type RouteDefinition,
   } from "svelte-spa-router";
-
+  import * as Avatar from "$lib/components/ui/avatar";
   import { Button } from "$lib/components/ui/button";
   import * as ButtonGroup from "$lib/components/ui/button-group";
   import * as Drawer from "$lib/components/ui/drawer";
-  import { RiArrowLeftLine, RiMenu2Line } from "remixicon-svelte";
-
-  import FallbackBanner from "@/common/components/fallback-banner.svelte";
-  import OfflineBanner from "@/common/components/offline-banner.svelte";
-  import StatusBadge from "@/common/components/status-badge.svelte";
-  import VersionGapNotice from "@/common/components/version-gap-notice.svelte";
-  import RoomConnectionHost from "@/common/connection/room-connection-host.svelte";
-  import { roomConnection } from "@/common/connection/room-connection.svelte";
-  import { versionInbox } from "@/common/connection/version-inbox.svelte";
-  import { identity } from "@/common/stores/identity.svelte";
-  import { metadata } from "@/common/stores/metadata.svelte";
-
+  import * as Item from "$lib/components/ui/item";
+  import {
+    RiArrowLeftLine,
+    RiCameraLine,
+    RiKey2Line,
+    RiLoader4Line,
+    RiMenu2Line,
+    RiTimeLine,
+    RiTimerLine,
+  } from "remixicon-svelte";
   import Home from "@/pages/Home.svelte";
-  import Create from "@/pages/entry/Create.svelte";
-  import Join from "@/pages/entry/Join.svelte";
-  import Restore from "@/pages/entry/Restore.svelte";
-  import Demo from "@/pages/demo/Demo.svelte";
-  import Fallback from "@/pages/fallback/Fallback.svelte";
-  import Settings from "@/pages/settings/Settings.svelte";
-  import ErrorPage from "@/pages/error/Error.svelte";
-  import Board from "@/pages/rooms/Board.svelte";
-  import History from "@/pages/rooms/History.svelte";
-  import Ask from "@/pages/rooms/Ask.svelte";
-  import Members from "@/pages/rooms/Members.svelte";
-  import Status from "@/pages/rooms/Status.svelte";
-  import Outbox from "@/pages/rooms/Outbox.svelte";
-  import Faults from "@/pages/rooms/Faults.svelte";
+  import { identity } from "@/common/stores/identity.svelte";
 
   interface MenuEntry {
     label: string;
@@ -48,114 +34,98 @@
     entries: MenuEntry[];
   }
 
-  let isShowMenu: boolean = $state(false);
+  const menuGroups: MenuGroup[] = [
+    {
+      title: "浏览",
+      entries: [{ label: "首页", path: "/" }],
+    },
+  ];
 
-  // The persistent banners share one mount point below the header, so every
-  // banner is added in the same place. Their state comes from the connection
-  // layer and the shared store, never from a page-local copy.
-  const isOffline: boolean = $derived(roomConnection.phase === "offline");
-  const isMockStream: boolean = $derived(metadata.streamMode === "mock");
-
-  // The room of the active route drives the persistent status badge. The entry
-  // paths /rooms/new and /rooms/join are not rooms, so they are filtered out.
-  const activeRoomIdentifier: string = $derived.by(() => {
-    const currentPath: string = router.location.split("?")[0] ?? "";
-    const pathSegments: string[] = currentPath.split("/");
-    if (pathSegments[1] !== "rooms" || pathSegments.length < 3) {
-      return "";
-    }
-    const roomIdentifier: string = pathSegments[2] ?? "";
-    if (roomIdentifier === "new" || roomIdentifier === "join") {
-      return "";
-    }
-    return roomIdentifier;
-  });
-
-  // Menu entries point at the active room, then at the last joined room. When
-  // neither exists the room group is hidden instead of linking to a dead path.
-  const menuRoomIdentifier: string = $derived(
-    activeRoomIdentifier !== ""
-      ? activeRoomIdentifier
-      : identity.roomIdentifier,
-  );
-
-  const menuGroups: MenuGroup[] = $derived.by((): MenuGroup[] => {
-    const groups: MenuGroup[] = [
-      {
-        title: "导航",
-        entries: [
-          { label: "首页", path: "/" },
-          { label: "创建房间", path: "/rooms/new" },
-          { label: "加入房间", path: "/rooms/join" },
-        ],
-      },
-    ];
-
-    if (menuRoomIdentifier !== "") {
-      groups.push({
-        title: "房间",
-        entries: [
-          { label: "主协同", path: `/rooms/${menuRoomIdentifier}` },
-          {
-            label: "正式记录",
-            path: `/rooms/${menuRoomIdentifier}/history`,
-          },
-          { label: "提问", path: `/rooms/${menuRoomIdentifier}/ask` },
-          { label: "成员", path: `/rooms/${menuRoomIdentifier}/members` },
-          { label: "状态详情", path: `/rooms/${menuRoomIdentifier}/status` },
-          { label: "离线队列", path: `/rooms/${menuRoomIdentifier}/outbox` },
-          { label: "故障注入", path: `/rooms/${menuRoomIdentifier}/faults` },
-        ],
-      });
-    }
-
-    groups.push({
-      title: "工具",
-      entries: [
-        { label: "演示编排", path: "/demo" },
-        { label: "录屏兜底", path: "/fallback" },
-        { label: "演示设置", path: "/settings" },
-        { label: "错误示例", path: "/error" },
-      ],
-    });
-
-    return groups;
-  });
-
-  // Static paths are declared before the dynamic room path so they win the
-  // match. Route paths mirror the pages folder: entry/ for the entry pages,
-  // rooms/ for the in-room views (board, history, ask, members, status,
-  // outbox, faults). The catch-all is the single exit for a path that matches
-  // nothing, so an unknown URL never renders a blank page; the library requires
-  // it to be the last entry.
   const routes: RouteDefinition = {
     "/": Home,
-    "/rooms/new": Create,
-    "/rooms/join": Join,
-    "/session/restore": Restore,
-    "/demo": Demo,
-    "/fallback": Fallback,
-    "/settings": Settings,
-    "/error": ErrorPage,
-    "/rooms/:roomIdentifier": Board,
-    "/rooms/:roomIdentifier/history": History,
-    "/rooms/:roomIdentifier/ask": Ask,
-    "/rooms/:roomIdentifier/members": Members,
-    "/rooms/:roomIdentifier/status": Status,
-    "/rooms/:roomIdentifier/outbox": Outbox,
-    "/rooms/:roomIdentifier/faults": Faults,
-    "*": ErrorPage,
+    "*": Home,
   };
 
-  function openMenuEntry(menuEntry: MenuEntry): void {
+  const MAXIMUM_AVATAR_BYTES: number = 2 * 1024 * 1024;
+
+  let isShowMenu = $state(false);
+  let isShowUser = $state(false);
+  let avatarInput = $state<HTMLInputElement | null>(null);
+  let avatarError = $state("");
+
+  const avatarInitial = $derived(
+    identity.user?.displayName.charAt(0).toUpperCase() ?? "",
+  );
+  const createdAtText = $derived(
+    identity.user === null ? "" : formatDateTime(identity.user.createdAt),
+  );
+  const expiresAtText = $derived(
+    identity.user === null ? "" : formatDateTime(identity.user.expiresAt),
+  );
+
+  onMount((): void => {
+    void identity.ensure();
+  });
+
+  function formatDateTime(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return value;
+    }
+    return new Intl.DateTimeFormat("zh-CN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
+  }
+
+  function goTo(path: string): void {
     isShowMenu = false;
-    push(menuEntry.path);
+    push(path);
+  }
+
+  function openAvatarPicker(): void {
+    avatarInput?.click();
+  }
+
+  function handleAvatarChange(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file === undefined) {
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      avatarError = "请选择图片文件。";
+      return;
+    }
+    if (file.size > MAXIMUM_AVATAR_BYTES) {
+      avatarError = "图片不能超过 2 MB。";
+      return;
+    }
+    const reader: FileReader = new FileReader();
+    reader.onload = (): void => {
+      if (typeof reader.result === "string") {
+        identity.setAvatar(reader.result);
+        avatarError = "";
+      }
+    };
+    reader.onerror = (): void => {
+      avatarError = "读取图片失败。";
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleRenew(): Promise<void> {
+    await identity.renew();
+  }
+
+  async function handleDestroyIdentity(): Promise<void> {
+    isShowMenu = false;
+    isShowUser = false;
+    await identity.destroy();
+    push("/");
   }
 </script>
-
-<ModeWatcher />
-
-<RoomConnectionHost roomIdentifier={activeRoomIdentifier} />
 
 {#snippet header()}
   <header
@@ -185,33 +155,30 @@
           aria-label="打开菜单"
         >
           <RiMenu2Line />
-          {#if router.location === "/"}
-            Unison
-          {/if}
+          {#if router.location === "/"}Unison{/if}
         </Button>
       </ButtonGroup.Root>
     </div>
-    {#if activeRoomIdentifier !== ""}
-      <StatusBadge roomIdentifier={activeRoomIdentifier} />
+
+    {#if identity.user}
+      <Button
+        variant="ghost"
+        size="icon"
+        onclick={() => (isShowUser = !isShowUser)}
+        aria-label="打开我的身份"
+      >
+        <Avatar.Root class={["size-9"]}>
+          {#if identity.avatarUrl.length > 0}
+            <Avatar.Image src={identity.avatarUrl} alt="" />
+          {/if}
+          <Avatar.Fallback>{avatarInitial}</Avatar.Fallback>
+        </Avatar.Root>
+      </Button>
     {/if}
   </header>
 {/snippet}
 
 {@render header()}
-
-<!-- The single mount point for the persistent banners. Each one reads the
-     state its own layer owns: connection phase, stream mode, version inbox. -->
-
-<OfflineBanner offline={isOffline} />
-
-<FallbackBanner mockMode={isMockStream} />
-
-<VersionGapNotice
-  active={versionInbox.backfillActive}
-  fromVersion={versionInbox.lastBackfillFromVersion}
-  toVersion={versionInbox.lastBackfillToVersion}
-  errorMessage={versionInbox.lastError}
-/>
 
 <main class={["max-w-211", "mx-auto"]}>
   <Router {routes} />
@@ -227,15 +194,15 @@
     >
       {#each menuGroups as menuGroup (menuGroup.title)}
         <div class={["flex", "flex-col", "gap-3"]}>
-          <div class={["text-sm", "font-medium", "text-muted-foreground"]}>
+          <div class={["text-muted-foreground", "text-sm", "font-medium"]}>
             {menuGroup.title}
           </div>
-          {#each menuGroup.entries as menuEntry (menuEntry.path)}
+          {#each menuGroup.entries as entry (entry.path)}
             <button
-              onclick={() => openMenuEntry(menuEntry)}
-              class={["text-start", "text-2xl", "font-medium"]}
+              onclick={() => goTo(entry.path)}
+              class={["click-link", "text-2xl", "font-medium", "text-start"]}
             >
-              {menuEntry.label}
+              {entry.label}
             </button>
           {/each}
         </div>
@@ -243,3 +210,126 @@
     </nav>
   </Drawer.Overlay>
 </Drawer.Root>
+
+<Drawer.Root bind:open={isShowUser}>
+  <Drawer.Content class={["px-8", "h-[67vh]"]}>
+    {#if identity.user}
+      <Drawer.Title class={["px-4", "py-8"]}>
+        <Item.Root variant="muted">
+          <Item.Media class={["shrink-0"]}>
+            <button
+              type="button"
+              class={[
+                "relative",
+                "rounded-full",
+                "outline-none",
+                "focus-visible:ring-3",
+                "focus-visible:ring-ring/30",
+              ]}
+              aria-label="更换头像"
+              title="更换头像"
+              onclick={openAvatarPicker}
+            >
+              <Avatar.Root size="lg">
+                {#if identity.avatarUrl.length > 0}
+                  <Avatar.Image src={identity.avatarUrl} alt="" />
+                {/if}
+                <Avatar.Fallback>{avatarInitial}</Avatar.Fallback>
+              </Avatar.Root>
+              <span
+                class={[
+                  "absolute",
+                  "-right-0.5",
+                  "-bottom-0.5",
+                  "rounded-full",
+                  "bg-background",
+                  "p-1",
+                  "text-muted-foreground",
+                ]}
+              >
+                <RiCameraLine class={["size-3.5"]} />
+              </span>
+            </button>
+          </Item.Media>
+          <Item.Title>{identity.user.displayName}</Item.Title>
+        </Item.Root>
+      </Drawer.Title>
+
+      <div class={["h-full", "px-4", "flex", "flex-col", "gap-2"]}>
+        <Item.Root class={["px-0"]}>
+          <Item.Media class={["size-8"]}>
+            <RiTimeLine class={["size-4"]} />
+          </Item.Media>
+          <Item.Content>
+            <Item.Title>创建时间</Item.Title>
+            <Item.Description>{createdAtText}</Item.Description>
+          </Item.Content>
+        </Item.Root>
+
+        <Item.Root class={["px-0"]}>
+          <Item.Media class={["size-8"]}>
+            <RiTimerLine class={["size-4"]} />
+          </Item.Media>
+          <Item.Content>
+            <Item.Title>有效期至</Item.Title>
+            <Item.Description>{expiresAtText}</Item.Description>
+          </Item.Content>
+        </Item.Root>
+
+        <Item.Root class={["px-0"]}>
+          <Item.Media class={["size-8"]}>
+            <RiKey2Line class={["size-4"]} />
+          </Item.Media>
+          <Item.Content>
+            <Item.Title>Token</Item.Title>
+            <Item.Description class={["break-all", "font-mono", "text-xs"]}>
+              {identity.token}
+            </Item.Description>
+          </Item.Content>
+        </Item.Root>
+
+        {#if avatarError.length > 0}
+          <p class={["px-4", "text-sm", "text-destructive"]}>{avatarError}</p>
+        {/if}
+        {#if identity.errorMessage.length > 0}
+          <p class={["px-4", "text-sm", "text-destructive"]}>
+            {identity.errorMessage}
+          </p>
+        {/if}
+      </div>
+
+      <Drawer.Footer class={["px-4", "py-8"]}>
+        <div class={["flex", "flex-row", "gap-2"]}>
+          <Button
+            class={["flex-1"]}
+            onclick={() => void handleRenew()}
+            disabled={identity.renewing}
+          >
+            {#if identity.renewing}
+              <RiLoader4Line class={["animate-spin"]} />
+            {/if}
+            续期
+          </Button>
+          <Button
+            variant="secondary"
+            class={["flex-1", "text-destructive"]}
+            onclick={() => void handleDestroyIdentity()}
+          >
+            销毁身份
+          </Button>
+        </div>
+      </Drawer.Footer>
+    {/if}
+
+    <input
+      bind:this={avatarInput}
+      type="file"
+      class="sr-only"
+      accept="image/jpeg,image/png,image/webp"
+      aria-label="选择头像文件"
+      onchange={handleAvatarChange}
+    />
+  </Drawer.Content>
+</Drawer.Root>
+
+<ModeWatcher />

@@ -4,7 +4,7 @@
 // browser bundle; the interface keeps their types explicit instead of falling
 // back to the index signature.
 interface ImportMetaEnv {
-  readonly VITE_INSTANCE_URLS?: string;
+  readonly VITE_API_BASE?: string;
 }
 
 interface ImportMeta {

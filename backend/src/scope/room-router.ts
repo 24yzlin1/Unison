@@ -1,173 +1,154 @@
 import { Router, type Request, type Response } from "express";
 import type { DatabaseConnection } from "@/repos/database.js";
-import { writeServerSentEvent, type StreamHub } from "@/repos/stream-hub.js";
-import type { Page } from "@/types/common.js";
-import type { ConfirmedFrame, HeartbeatResult, LeaveResult, MemberView, RoomCreationResult, RoomJoinResult, RoomSnapshot, StatusView } from "@/types/room.js";
-import { buildSnapshot, buildStatusView, createRoom, echoRtt, fetchFrames, fetchMembers, joinRoom, leaveRoom, recordHeartbeat, requireEndpoint, type ServiceContext } from "@/core/room-service.js";
-import { errorHandler, parseStringField, requireHeaderEndpoint, wrapSuccess } from "@/scope/common.js";
+import type { RoomService } from "@/core/room-service.js";
+import { invalidRequest } from "@/core/common.js";
+import type { ApplicationConfiguration } from "@/types/config.js";
+import type { UserRow } from "@/types/identity.js";
+import type {
+  RoomCreationResult,
+  RoomDestroyResult,
+  RoomDetailResult,
+  RoomExportResult,
+  RoomJoinResult,
+  RoomLeaveResult,
+  RoomListResult,
+} from "@/types/room.js";
+import {
+  errorHandler,
+  parseOptionalStringField,
+  requireUser,
+  wrapSuccess,
+} from "@/scope/common.js";
 
-interface RouterDependencies {
+interface RoomRouterDependencies {
   connection: DatabaseConnection;
-  instanceIdentifier: string;
-  streamMode: () => "live" | "mock";
-  streamHub: StreamHub;
+  configuration: ApplicationConfiguration;
+  roomService: RoomService;
 }
 
-function buildContext(dependencies: RouterDependencies): ServiceContext {
-  return { connection: dependencies.connection, instanceIdentifier: dependencies.instanceIdentifier, streamMode: dependencies.streamMode() };
+function readRoomId(request: Request): string {
+  return String(request.params["roomId"] ?? "");
 }
 
-// Read the resume cursor from the Last-Event-ID header and the query parameter. The
-// header is written by an automatic EventSource reconnect, the query parameter by the
-// endpoint itself. A delta cursor such as "12.7" contributes its version prefix.
-function readLastEventIdentifier(headerValue: string | undefined, queryValue: string): number {
-  let cursor: number = 0;
-  const candidates: string[] = [headerValue ?? "", queryValue];
-  for (const candidate of candidates) {
-    const parsedValue: number = Number.parseInt(candidate, 10);
-    if (Number.isInteger(parsedValue) && parsedValue > cursor) cursor = parsedValue;
-  }
-  return cursor;
-}
-export function createRoomRouter(dependencies: RouterDependencies): Router {
-  const router = Router();
+export function createRoomRouter(dependencies: RoomRouterDependencies): Router {
+  const router: Router = Router();
+
+  router.get("/rooms", (request: Request, response: Response): void => {
+    const user: UserRow = requireUser(
+      dependencies.connection,
+      dependencies.configuration,
+      request,
+    );
+    const result: RoomListResult = dependencies.roomService.listRooms(user.id);
+    wrapSuccess(response, result);
+  });
 
   router.post("/rooms", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const displayName = parseStringField(request.body, "displayName");
-    const result = createRoom(context, displayName);
-    wrapSuccess(response, result);
-  });
-
-  router.post("/rooms/join", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const roomIdentifier = parseStringField(request.body, "roomIdentifier");
-    const displayName = parseStringField(request.body, "displayName");
-    const result = joinRoom(context, roomIdentifier, displayName);
-    wrapSuccess(response, result);
-  });
-
-  router.get("/rooms/:roomIdentifier/members", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const endpointIdentifier = requireHeaderEndpoint(request);
-    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
-    requireEndpoint(context, endpointIdentifier, roomIdentifier);
-    const result: Page<MemberView> = fetchMembers(context, roomIdentifier);
-    wrapSuccess(response, result);
-  });
-
-  router.post("/rooms/:roomIdentifier/heartbeat", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const endpointIdentifier = requireHeaderEndpoint(request);
-    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
-    const result: HeartbeatResult = recordHeartbeat(context, endpointIdentifier, roomIdentifier);
-    wrapSuccess(response, result);
-  });
-
-  router.post("/rooms/:roomIdentifier/leave", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const endpointIdentifier = requireHeaderEndpoint(request);
-    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
-    const result: LeaveResult = leaveRoom(context, endpointIdentifier, roomIdentifier);
-    wrapSuccess(response, result);
-  });
-
-  router.get("/rooms/:roomIdentifier/snapshot", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const endpointIdentifier = requireHeaderEndpoint(request);
-    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
-    requireEndpoint(context, endpointIdentifier, roomIdentifier);
-    const result: RoomSnapshot = buildSnapshot(context, roomIdentifier);
-    wrapSuccess(response, result);
-  });
-
-  router.get("/rooms/:roomIdentifier/frames", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const endpointIdentifier = requireHeaderEndpoint(request);
-    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
-    requireEndpoint(context, endpointIdentifier, roomIdentifier);
-    const fromVersion = Number.parseInt(String(request.query["fromVersion"] ?? "0"), 10);
-    const toVersion = Number.parseInt(String(request.query["toVersion"] ?? "0"), 10);
-    const result: Page<ConfirmedFrame> = fetchFrames(context, roomIdentifier, fromVersion, toVersion);
-    wrapSuccess(response, result);
-  });
-
-  router.get("/rooms/:roomIdentifier/status", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const endpointIdentifier = requireHeaderEndpoint(request);
-    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
-    requireEndpoint(context, endpointIdentifier, roomIdentifier);
-    const result: StatusView = buildStatusView(context, roomIdentifier, 0);
-    wrapSuccess(response, result);
-  });
-
-    router.post("/rooms/:roomIdentifier/echo", (request: Request, response: Response): void => {
-    const context = buildContext(dependencies);
-    const endpointIdentifier = requireHeaderEndpoint(request);
-    const roomIdentifier = String(request.params["roomIdentifier"] ?? "");
-    requireEndpoint(context, endpointIdentifier, roomIdentifier);
-    const clientNonce = parseStringField(request.body, "clientNonce");
-    wrapSuccess(response, echoRtt(context, clientNonce));
-  });
-
-  router.get("/rooms/:roomIdentifier/stream", (request: Request, response: Response): void => {
-    const endpointIdentifier: string = String(request.query["endpointIdentifier"] ?? "");
-    const roomIdentifier: string = String(request.params["roomIdentifier"] ?? "");
-    const context: ServiceContext = buildContext(dependencies);
-    requireEndpoint(context, endpointIdentifier, roomIdentifier);
-
-    response.setHeader("Content-Type", "text/event-stream");
-    response.setHeader("Cache-Control", "no-cache");
-    response.setHeader("Connection", "keep-alive");
-    response.flushHeaders();
-
-    // A fresh EventSource cannot set a request header, so the contract also accepts
-    // the equivalent query parameter. The header is written by an automatic
-    // reconnect and the query parameter by the endpoint itself; the larger value is
-    // the newer one.
-    const lastEventIdentifier: number = readLastEventIdentifier(
-      request.header("Last-Event-ID"),
-      String(request.query["lastEventIdentifier"] ?? ""),
+    const user: UserRow = requireUser(
+      dependencies.connection,
+      dependencies.configuration,
+      request,
     );
-
-    // The snapshot is the first frame, so a reconnecting endpoint can validate it
-    // before any replay or delta frame arrives.
-    const snapshot: RoomSnapshot = buildSnapshot(context, roomIdentifier);
-    const snapshotFrameText: string = JSON.stringify({
-      version: snapshot.currentVersion,
-      roomIdentifier: snapshot.roomIdentifier,
-      frameKind: "snapshot",
-      issuedAt: new Date().toISOString(),
-      instanceIdentifier: dependencies.instanceIdentifier,
-      snapshot,
-    });
-    writeServerSentEvent(response, "snapshot", String(snapshot.currentVersion), snapshotFrameText);
-
-    // Replay only confirmed frames. Delta frames are temporary and never replayed;
-    // StreamHub.register restores the draft with one catch-up frame instead.
-    if (lastEventIdentifier > 0 && lastEventIdentifier < snapshot.currentVersion) {
-      const page: Page<ConfirmedFrame> = fetchFrames(
-        context,
-        roomIdentifier,
-        lastEventIdentifier + 1,
-        snapshot.currentVersion,
-      );
-      for (const frame of page.items) {
-        writeServerSentEvent(response, frame.frameKind, String(frame.version), JSON.stringify(frame));
-      }
-    }
-
-    dependencies.streamHub.register(endpointIdentifier, roomIdentifier, response);
-
-    const keepAliveTimer: NodeJS.Timeout = setInterval((): void => {
-      response.write(": keep-alive\n\n");
-    }, 15000);
-
-    request.on("close", (): void => {
-      clearInterval(keepAliveTimer);
-      dependencies.streamHub.unregister(endpointIdentifier);
-    });
+    const name: string | undefined = parseOptionalStringField(
+      request.body,
+      "name",
+    );
+    const result: RoomCreationResult = dependencies.roomService.createRoom(
+      user,
+      name,
+    );
+    wrapSuccess(response, result);
   });
+
+  router.get("/rooms/:roomId", (request: Request, response: Response): void => {
+    const user: UserRow = requireUser(
+      dependencies.connection,
+      dependencies.configuration,
+      request,
+    );
+    const result: RoomDetailResult = dependencies.roomService.getRoomDetail(
+      user.id,
+      readRoomId(request),
+    );
+    wrapSuccess(response, result);
+  });
+
+  router.post(
+    "/rooms/:roomId/join",
+    (request: Request, response: Response): void => {
+      const user: UserRow = requireUser(
+        dependencies.connection,
+        dependencies.configuration,
+        request,
+      );
+      const result: RoomJoinResult = dependencies.roomService.joinRoom(
+        user,
+        readRoomId(request),
+      );
+      wrapSuccess(response, result);
+    },
+  );
+
+  router.post(
+    "/rooms/:roomId/leave",
+    (request: Request, response: Response): void => {
+      const user: UserRow = requireUser(
+        dependencies.connection,
+        dependencies.configuration,
+        request,
+      );
+      const result: RoomLeaveResult = dependencies.roomService.leaveRoom(
+        user.id,
+        readRoomId(request),
+      );
+      wrapSuccess(response, result);
+    },
+  );
+
+  router.delete(
+    "/rooms/:roomId",
+    (request: Request, response: Response): void => {
+      const user: UserRow = requireUser(
+        dependencies.connection,
+        dependencies.configuration,
+        request,
+      );
+      const result: RoomDestroyResult = dependencies.roomService.destroyRoom(
+        user.id,
+        readRoomId(request),
+      );
+      wrapSuccess(response, result);
+    },
+  );
+
+  router.get(
+    "/rooms/:roomId/export",
+    (request: Request, response: Response): void => {
+      const user: UserRow = requireUser(
+        dependencies.connection,
+        dependencies.configuration,
+        request,
+      );
+      const formatText: string = String(
+        request.query["format"] ?? "markdown",
+      ).toLowerCase();
+      if (formatText !== "markdown" && formatText !== "json") {
+        throw invalidRequest("The export format must be markdown or json.");
+      }
+      const result: RoomExportResult = dependencies.roomService.exportRoom(
+        user.id,
+        readRoomId(request),
+        formatText,
+      );
+      response.setHeader("Content-Type", result.contentType);
+      response.setHeader(
+        "Content-Disposition",
+        `attachment; filename*=UTF-8''${encodeURIComponent(result.fileName)}`,
+      );
+      response.setHeader("Cache-Control", "no-store");
+      response.status(200).send(result.content);
+    },
+  );
 
   router.use(errorHandler);
 
