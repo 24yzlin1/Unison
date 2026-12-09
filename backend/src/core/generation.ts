@@ -314,19 +314,9 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
           insertConfirmedAnswer(context.connection, task, content, boundary, "in_progress", issuedAt),
       )
       .immediate();
-    options.streamHub.broadcast(
-      task.room_identifier,
-      "confirm",
-      record.version,
-      JSON.stringify({
-        version: record.version,
-        roomIdentifier: task.room_identifier,
-        frameKind: "confirm",
-        issuedAt,
-        instanceIdentifier: context.instanceIdentifier,
-        record,
-      }),
-    );
+    // Delivery is version_log only: the poller fans the frame out to every instance,
+    // including this one. Broadcasting here as well would put the same version on the
+    // wire twice and push duplicate handling onto every client.
     return record;
   }
 
@@ -457,7 +447,7 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
     // The question and the task share one transaction. The question is a confirmed
     // record, so it enters the history the model reads back, and it provides the version
     // that the deltas hang from. The partial unique index still allows one task per room.
-    const createTaskWithQuestion: () => ConfirmedRecord = context.connection.transaction((): ConfirmedRecord => {
+    const createTaskWithQuestion: () => void = context.connection.transaction((): void => {
       insertGenerationTask(
         context.connection,
         request.generationIdentifier,
@@ -484,21 +474,10 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
       );
       updateGenerationBaseVersion(context.connection, request.generationIdentifier, version);
       confirmedBaseVersion = version;
-      return {
-        identifier: recordIdentifier,
-        version,
-        kind: "question",
-        authorEndpointIdentifier: request.authorEndpointIdentifier,
-        displayName,
-        content: request.content,
-        generationIdentifier: request.generationIdentifier,
-        boundary: 0,
-      };
     });
 
-    let questionRecord: ConfirmedRecord;
     try {
-      questionRecord = createTaskWithQuestion();
+      createTaskWithQuestion();
     } catch (error) {
       const racedTask: GenerationTaskRow | null = findGenerationTask(context.connection, request.generationIdentifier);
       if (racedTask !== null) {
@@ -515,20 +494,8 @@ export function createGenerationScheduler(options: GenerationSchedulerOptions): 
       throw error instanceof Error ? error : new Error("The generation task could not be created.");
     }
 
-    options.streamHub.broadcast(
-      request.roomIdentifier,
-      "confirm",
-      questionRecord.version,
-      JSON.stringify({
-        version: questionRecord.version,
-        roomIdentifier: request.roomIdentifier,
-        frameKind: "confirm",
-        issuedAt,
-        instanceIdentifier: context.instanceIdentifier,
-        record: questionRecord,
-      }),
-    );
-
+    // The question record is confirmed before the stream starts. Its frame reaches the
+    // screens through the version_log poller, never through a direct broadcast here.
     const task: GenerationTaskRow = {
       identifier: request.generationIdentifier,
       room_identifier: request.roomIdentifier,

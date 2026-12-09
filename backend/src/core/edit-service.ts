@@ -23,6 +23,8 @@ export interface EditService {
 }
 
 export interface EditServiceOptions {
+  // Delivery goes through version_log, so this service no longer puts frames on the wire.
+  // The dependency stays until the composition root drops it in the same change.
   streamHub: StreamHub;
 }
 
@@ -43,7 +45,6 @@ export function createEditService(options: EditServiceOptions): EditService {
   function applyEdit(context: ServiceContext, request: EditRequest): EditResult {
     const issuedAt: string = nowIsoString();
     const recordIdentifier: string = deriveEditRecordIdentifier(request.roomIdentifier, request.editIdentifier);
-    let recordCreated: boolean = false;
 
     // IMMEDIATE takes the write lock before the version is read, so the comparison and the
     // increment cannot interleave with another instance.
@@ -107,28 +108,12 @@ export function createEditService(options: EditServiceOptions): EditService {
           generationIdentifier: null,
           boundary: 0,
         };
-        recordCreated = true;
         return { accepted: true, version, record, snapshot: null };
       })
       .immediate();
 
-    // Only a call that wrote the record broadcasts. A replay returns the first outcome and
-    // must not put a second edit-receipt on the wire.
-    if (recordCreated && result.record !== null) {
-      options.streamHub.broadcast(
-        request.roomIdentifier,
-        "edit-receipt",
-        result.version,
-        JSON.stringify({
-          version: result.version,
-          roomIdentifier: request.roomIdentifier,
-          frameKind: "edit-receipt",
-          issuedAt,
-          instanceIdentifier: context.instanceIdentifier,
-          record: result.record,
-        }),
-      );
-    }
+    // Delivery is version_log only: the poller fans the frame out to every instance,
+    // including this one. A replay returns before the write, so it produces no second frame.
     return result;
   }
 
