@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, setContext } from "svelte";
   import { ModeWatcher } from "mode-watcher";
   import Router, {
     pop,
@@ -7,22 +7,28 @@
     router,
     type RouteDefinition,
   } from "svelte-spa-router";
+  import { toast } from "svelte-sonner";
   import * as Avatar from "$lib/components/ui/avatar";
   import { Button } from "$lib/components/ui/button";
   import * as ButtonGroup from "$lib/components/ui/button-group";
   import * as Drawer from "$lib/components/ui/drawer";
   import * as Item from "$lib/components/ui/item";
+  import { Toaster } from "$lib/components/ui/sonner";
   import {
     RiArrowLeftLine,
     RiCameraLine,
     RiKey2Line,
     RiLoader4Line,
     RiMenu2Line,
+    RiPencilLine,
     RiTimeLine,
     RiTimerLine,
   } from "remixicon-svelte";
   import Home from "@/pages/Home.svelte";
+  import Rooms from "@/pages/rooms/Rooms.svelte";
+  import Room from "@/pages/rooms/Room.svelte";
   import { identity } from "@/common/stores/identity.svelte";
+  import { formatDateTime } from "@/common/utils/datetime";
 
   interface MenuEntry {
     label: string;
@@ -37,12 +43,17 @@
   const menuGroups: MenuGroup[] = [
     {
       title: "浏览",
-      entries: [{ label: "首页", path: "/" }],
+      entries: [
+        { label: "首页", path: "/" },
+        { label: "房间", path: "/rooms" },
+      ],
     },
   ];
 
   const routes: RouteDefinition = {
     "/": Home,
+    "/rooms": Rooms,
+    "/rooms/:roomId": Room,
     "*": Home,
   };
 
@@ -51,7 +62,20 @@
   let isShowMenu = $state(false);
   let isShowUser = $state(false);
   let avatarInput = $state<HTMLInputElement | null>(null);
-  let avatarError = $state("");
+
+  let headerHeight = $state(0);
+  let screenHeight = $state(window.innerHeight);
+
+  window.addEventListener("resize", () => (screenHeight = window.innerHeight));
+
+  // Pages that fill the leftover viewport height (the room chat) read the
+  // usable space between the fixed header and the screen edges from this
+  // context instead of duplicating the measurements.
+  setContext("unison:content-height", {
+    get value(): number {
+      return Math.max(0, screenHeight - headerHeight);
+    },
+  });
 
   const avatarInitial = $derived(
     identity.user?.displayName.charAt(0).toUpperCase() ?? "",
@@ -66,17 +90,6 @@
   onMount((): void => {
     void identity.ensure();
   });
-
-  function formatDateTime(value: string): string {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      return value;
-    }
-    return new Intl.DateTimeFormat("zh-CN", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
-  }
 
   function goTo(path: string): void {
     isShowMenu = false;
@@ -95,28 +108,30 @@
       return;
     }
     if (!file.type.startsWith("image/")) {
-      avatarError = "请选择图片文件。";
+      toast.error("请选择图片文件。");
       return;
     }
     if (file.size > MAXIMUM_AVATAR_BYTES) {
-      avatarError = "图片不能超过 2 MB。";
+      toast.error("图片不能超过 2 MB。");
       return;
     }
     const reader: FileReader = new FileReader();
     reader.onload = (): void => {
       if (typeof reader.result === "string") {
         identity.setAvatar(reader.result);
-        avatarError = "";
       }
     };
     reader.onerror = (): void => {
-      avatarError = "读取图片失败。";
+      toast.error("读取图片失败。");
     };
     reader.readAsDataURL(file);
   }
 
   async function handleRenew(): Promise<void> {
-    await identity.renew();
+    const succeeded = await identity.renew();
+    if (!succeeded) {
+      toast.error(identity.errorMessage);
+    }
   }
 
   async function handleDestroyIdentity(): Promise<void> {
@@ -129,6 +144,7 @@
 
 {#snippet header()}
   <header
+    bind:clientHeight={headerHeight}
     class={[
       "h-14",
       "px-6",
@@ -212,7 +228,7 @@
 </Drawer.Root>
 
 <Drawer.Root bind:open={isShowUser}>
-  <Drawer.Content class={["px-8", "h-[67vh]"]}>
+  <Drawer.Content class={["px-8", "h-[67vh]", "overflow-y-auto"]}>
     {#if identity.user}
       <Drawer.Title class={["px-4", "py-8"]}>
         <Item.Root variant="muted">
@@ -251,11 +267,25 @@
               </span>
             </button>
           </Item.Media>
-          <Item.Title>{identity.user.displayName}</Item.Title>
+          <Item.Content>
+            <Item.Title class={["truncate"]}>
+              {identity.user.displayName}
+            </Item.Title>
+          </Item.Content>
+          <Item.Actions>
+            <Button
+              variant="ghost"
+              size="icon"
+              class={["size-7"]}
+              aria-label="修改名称"
+              title="修改名称"
+            >
+              <RiPencilLine class={["size-3.5"]} />
+            </Button>
+          </Item.Actions>
         </Item.Root>
       </Drawer.Title>
-
-      <div class={["h-full", "px-4", "flex", "flex-col", "gap-2"]}>
+      <div class={["h-full", "flex", "flex-col", "gap-2", "overflow-y-scroll"]}>
         <Item.Root class={["px-0"]}>
           <Item.Media class={["size-8"]}>
             <RiTimeLine class={["size-4"]} />
@@ -287,15 +317,6 @@
             </Item.Description>
           </Item.Content>
         </Item.Root>
-
-        {#if avatarError.length > 0}
-          <p class={["px-4", "text-sm", "text-destructive"]}>{avatarError}</p>
-        {/if}
-        {#if identity.errorMessage.length > 0}
-          <p class={["px-4", "text-sm", "text-destructive"]}>
-            {identity.errorMessage}
-          </p>
-        {/if}
       </div>
 
       <Drawer.Footer class={["px-4", "py-8"]}>
@@ -333,3 +354,4 @@
 </Drawer.Root>
 
 <ModeWatcher />
+<Toaster position="top-center" />

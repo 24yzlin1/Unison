@@ -7,6 +7,7 @@ import {
   insertUser,
   listExpiredUsers,
   updateUserActivity,
+  updateUserDisplayName,
   updateUserToken,
 } from "@/repos/identity-repository.js";
 import {
@@ -30,6 +31,8 @@ import type {
 const DEVICE_SECRET_MINIMUM_LENGTH: number = 16;
 const DEVICE_SECRET_MAXIMUM_LENGTH: number = 256;
 const SESSION_TOKEN_BYTE_COUNT: number = 32;
+const DISPLAY_NAME_MINIMUM_LENGTH: number = 1;
+const DISPLAY_NAME_MAXIMUM_LENGTH: number = 60;
 
 const DISPLAY_NAME_ADJECTIVES: string[] = [
   "安静的",
@@ -87,6 +90,7 @@ export interface IdentityServiceDependencies {
 export interface IdentityService {
   resolveIdentity(deviceSecret: string): IdentitySession;
   renewIdentity(user: UserRow): UserView;
+  updateIdentityName(user: UserRow, displayName: string): UserView;
   destroyIdentity(userId: string): DestroyIdentityResult;
   purgeExpiredIdentities(): number;
 }
@@ -216,6 +220,21 @@ export function createIdentityService(
     });
   }
 
+  function updateIdentityName(user: UserRow, rawDisplayName: string): UserView {
+    const displayName: string = rawDisplayName.trim();
+    if (
+      displayName.length < DISPLAY_NAME_MINIMUM_LENGTH ||
+      displayName.length > DISPLAY_NAME_MAXIMUM_LENGTH
+    ) {
+      throw invalidRequest(
+        `The display name must be between ${DISPLAY_NAME_MINIMUM_LENGTH} and ${DISPLAY_NAME_MAXIMUM_LENGTH} characters.`,
+      );
+    }
+    const currentTime: string = nowIsoString();
+    updateUserDisplayName(connection, user.id, displayName, currentTime);
+    return toUserView({ ...user, display_name: displayName });
+  }
+
   function destroyIdentity(userId: string): DestroyIdentityResult {
     removeUser(userId);
     return { destroyed: true };
@@ -233,6 +252,7 @@ export function createIdentityService(
   return {
     resolveIdentity,
     renewIdentity,
+    updateIdentityName,
     destroyIdentity,
     purgeExpiredIdentities,
   };

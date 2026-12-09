@@ -21,6 +21,7 @@ export interface RoomSummaryRow {
   name: string;
   owner_user_id: string;
   created_at: string;
+  destroyed_at: string | null;
   member_count: number;
 }
 
@@ -29,6 +30,7 @@ export interface RoomView {
   name: string;
   ownerUserId: string;
   createdAt: string;
+  destroyedAt: string | null;
   memberCount: number;
   isOwner: boolean;
 }

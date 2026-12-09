@@ -3,14 +3,48 @@
 // Pages and components import only from `@/common/api` and never reference
 // internal modules through relative paths, so the implementation can be
 // replaced later without touching call sites.
-export { request } from "./rest-client";
+export { request, resolveApiUrl } from "./rest-client";
 export type { HttpMethod, RequestOptions } from "./rest-client";
 export { endpoints } from "./endpoints";
-export { createIdentity, destroyIdentity, renewIdentity } from "./identity";
+export {
+  createIdentity,
+  destroyIdentity,
+  renewIdentity,
+  updateIdentityName,
+} from "./identity";
+export {
+  createRoom,
+  destroyRoom,
+  getRoomDetail,
+  joinRoom,
+  leaveRoom,
+  listRooms,
+} from "./rooms";
+export { listRoomMessages, sendRoomMessage } from "./room-messages";
+export { openRoomStream } from "./room-stream";
+export type { RoomStreamHandlers } from "./room-stream";
 export { ApiError } from "./types";
 export type {
+  AiTypingEvent,
   DestroyIdentityPayload,
   IdentityPayload,
+  MemberJoinedEvent,
+  MemberLeftEvent,
+  MessageCreationPayload,
+  MessageListPayload,
+  MessageSenderKind,
+  MessageStatus,
+  MessageView,
+  RoomCreationPayload,
+  RoomDestroyPayload,
+  RoomDestroyedEvent,
+  RoomDetailPayload,
+  RoomJoinPayload,
+  RoomLeavePayload,
+  RoomListPayload,
+  RoomMemberView,
+  RoomSummary,
+  RoomView,
   UserView,
 } from "./types";
 export type { ResponseEnvelope } from "./response-envelope";

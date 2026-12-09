@@ -2,7 +2,6 @@ import type { DatabaseConnection } from "@/repos/database.js";
 import type { StreamHub } from "@/repos/stream-hub.js";
 import {
   countRoomMembers,
-  deleteRoom,
   deleteRoomMember,
   findRoom,
   findRoomMember,
@@ -10,6 +9,7 @@ import {
   insertRoomMember,
   listRoomMembers,
   listRoomSummaries,
+  markRoomDestroyed,
   nextRoomSequence,
 } from "@/repos/room-repository.js";
 import {
@@ -89,6 +89,7 @@ function buildRoomView(
     name: room.name,
     ownerUserId: room.owner_user_id,
     createdAt: room.created_at,
+    destroyedAt: room.destroyed_at,
     memberCount,
     isOwner: room.owner_user_id === viewerUserId,
   };
@@ -195,7 +196,7 @@ export function createRoomService(
         name: row.name,
         owner_user_id: row.owner_user_id,
         created_at: row.created_at,
-        destroyed_at: null,
+        destroyed_at: row.destroyed_at,
       };
       const latestMessageRow = readLatestMessage(connection, row.id);
       return {
@@ -264,7 +265,7 @@ export function createRoomService(
       throw forbidden("Only the room owner can delete the room.");
     }
     dependencies.abortRoomGeneration(roomId);
-    deleteRoom(connection, roomId);
+    markRoomDestroyed(connection, roomId, nowIsoString());
     streamHub.broadcastRoomDestroyed(roomId);
     return { destroyed: true };
   }

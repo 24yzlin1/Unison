@@ -11,6 +11,15 @@ export async function createIdentity(
   });
 }
 
+export async function updateIdentityName(
+  displayName: string,
+): Promise<IdentityPayload> {
+  return request<IdentityPayload>(endpoints.identityName(), {
+    method: "POST",
+    body: { displayName },
+  });
+}
+
 export async function renewIdentity(): Promise<IdentityPayload> {
   return request<IdentityPayload>(endpoints.identityRenew(), {
     method: "POST",

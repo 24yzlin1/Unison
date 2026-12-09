@@ -45,6 +45,12 @@ function normalizePath(path: string): string {
   return path.startsWith("/") ? path : `/${path}`;
 }
 
+// Absolute or proxy-relative URL for callers that cannot use the JSON client,
+// such as the server-sent event connection.
+export function resolveApiUrl(path: string): string {
+  return `${BASE_URL}${normalizePath(path)}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -53,7 +59,9 @@ function isEnvelopeShape(value: unknown): value is ResponseEnvelope<unknown> {
   if (!isRecord(value)) {
     return false;
   }
-  return typeof value.code === "number" && typeof value.message === "string";
+  return (
+    typeof value["code"] === "number" && typeof value["message"] === "string"
+  );
 }
 
 function unwrap<TPayload>(text: string): TPayload {
@@ -106,16 +114,16 @@ export async function request<TPayload>(
   }
 
   try {
-    const response = await fetch(`${BASE_URL}${target}`, {
+    const requestInit: RequestInit = {
       method,
       headers,
-      body:
-        method === "GET" || options.body === undefined
-          ? undefined
-          : JSON.stringify(options.body),
       credentials: "include",
       signal: controller.signal,
-    });
+    };
+    if (method !== "GET" && options.body !== undefined) {
+      requestInit.body = JSON.stringify(options.body);
+    }
+    const response = await fetch(`${BASE_URL}${target}`, requestInit);
 
     const text = await response.text();
     return unwrap<TPayload>(text);

@@ -47,11 +47,14 @@ export function findRoom(
   return row ?? null;
 }
 
-export function deleteRoom(
+export function markRoomDestroyed(
   connection: DatabaseConnection,
   roomId: string,
+  destroyedAt: string,
 ): void {
-  connection.prepare("DELETE FROM rooms WHERE id = ?").run(roomId);
+  connection
+    .prepare("UPDATE rooms SET destroyed_at = ? WHERE id = ?")
+    .run(destroyedAt, roomId);
 }
 
 export function insertRoomMember(
@@ -136,10 +139,11 @@ export function listRoomSummaries(
   return connection
     .prepare(
       `SELECT rooms.id, rooms.name, rooms.owner_user_id, rooms.created_at,
+              rooms.destroyed_at,
               (SELECT COUNT(*) FROM room_members AS member_count WHERE member_count.room_id = rooms.id) AS member_count
        FROM rooms
        JOIN room_members ON room_members.room_id = rooms.id
-       WHERE room_members.user_id = ? AND rooms.destroyed_at IS NULL
+       WHERE room_members.user_id = ?
        ORDER BY rooms.created_at DESC`,
     )
     .all(userId) as RoomSummaryRow[];

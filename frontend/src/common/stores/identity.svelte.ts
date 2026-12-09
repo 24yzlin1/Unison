@@ -10,6 +10,7 @@ import {
   destroyIdentity,
   FALLBACK_MESSAGE,
   renewIdentity,
+  updateIdentityName,
   type UserView,
 } from "@/common/api";
 
@@ -170,6 +171,20 @@ class IdentityStore {
     }
     this.avatarUrl = dataUrl;
     writeStoredValue(avatarStorageKey(this.user.userId), dataUrl);
+  }
+
+  // Updates the display name on the service. Failure keeps the old name.
+  async rename(displayName: string): Promise<boolean> {
+    this.errorMessage = "";
+    try {
+      const payload = await updateIdentityName(displayName);
+      this.user = payload.user;
+      return true;
+    } catch (error) {
+      this.errorMessage =
+        error instanceof ApiError ? error.message : FALLBACK_MESSAGE;
+      return false;
+    }
   }
 
   private async load(): Promise<UserView | null> {

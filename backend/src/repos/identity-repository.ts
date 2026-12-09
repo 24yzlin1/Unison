@@ -71,6 +71,17 @@ export function updateUserToken(
     .run(tokenHash, lastSeenAt, expiresAt, userId);
 }
 
+export function updateUserDisplayName(
+  connection: DatabaseConnection,
+  userId: string,
+  displayName: string,
+  lastSeenAt: string,
+): void {
+  connection
+    .prepare("UPDATE users SET display_name = ?, last_seen_at = ? WHERE id = ?")
+    .run(displayName, lastSeenAt, userId);
+}
+
 export function deleteUser(
   connection: DatabaseConnection,
   userId: string,

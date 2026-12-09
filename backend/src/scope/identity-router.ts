@@ -64,6 +64,22 @@ export function createIdentityRouter(
     },
   );
 
+  router.post(
+    "/identity/name",
+    (request: Request, response: Response): void => {
+      const user = requireUser(
+        dependencies.connection,
+        dependencies.configuration,
+        request,
+      );
+      const displayName: string = parseStringField(request.body, "displayName");
+      const updatedUser: UserView =
+        dependencies.identityService.updateIdentityName(user, displayName);
+      const payload: UserPayload = { user: updatedUser };
+      wrapSuccess(response, payload);
+    },
+  );
+
   router.delete("/identity", (request: Request, response: Response): void => {
     const user = requireUser(
       dependencies.connection,
