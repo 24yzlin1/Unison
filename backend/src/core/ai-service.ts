@@ -48,6 +48,10 @@ function buildPromptMessages(history: MessageViewRow[]): ModelMessage[] {
   return promptMessages;
 }
 
+// TODO(member A/B, P2 3.4/3.6): write AI replies on the room sequenceNumber
+// axis with inReplyTo and replace the in-process activeGenerations guard with
+// the per-room database lease lock (lockType, holderGatewayId, expiresAt) so a
+// gateway restart releases the generation deterministically.
 // The trigger policy is intentionally small: every configured number of human
 // messages, one probabilistic attempt, one generation per room at a time, and a
 // cooldown between attempts. Artificial intelligence messages never trigger
@@ -59,8 +63,12 @@ export class AiService {
   public constructor(private readonly dependencies: AiServiceDependencies) {}
 
   public considerTrigger(roomId: string): void {
-    if (this.activeGenerations.has(roomId)) return;
-    if (findRoom(this.dependencies.connection, roomId) === null) return;
+    if (this.activeGenerations.has(roomId)) {
+      return;
+    }
+    if (findRoom(this.dependencies.connection, roomId) === null) {
+      return;
+    }
 
     const humanMessageCount: number = countHumanMessages(
       this.dependencies.connection,
@@ -79,10 +87,12 @@ export class AiService {
     if (
       Date.now() - lastStartedAt <
       this.dependencies.configuration.aiCooldownMilliseconds
-    )
+    ) {
       return;
-    if (Math.random() >= this.dependencies.configuration.aiTriggerProbability)
+    }
+    if (Math.random() >= this.dependencies.configuration.aiTriggerProbability) {
       return;
+    }
 
     void this.startGeneration(roomId);
   }
@@ -90,7 +100,9 @@ export class AiService {
   public abortRoomGeneration(roomId: string): void {
     const controller: AbortController | undefined =
       this.activeGenerations.get(roomId);
-    if (controller === undefined) return;
+    if (controller === undefined) {
+      return;
+    }
     controller.abort();
   }
 
@@ -110,11 +122,14 @@ export class AiService {
         messages: buildPromptMessages(history),
         signal: controller.signal,
       });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
 
       const trimmedReply: string = reply.trim();
-      if (trimmedReply.length === 0)
+      if (trimmedReply.length === 0) {
         throw new Error("The model service returned an empty reply.");
+      }
       this.dependencies.createAiMessage(roomId, trimmedReply, "complete");
     } catch {
       if (!controller.signal.aborted) {

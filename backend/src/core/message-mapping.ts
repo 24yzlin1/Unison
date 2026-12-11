@@ -8,9 +8,10 @@ export function toMessageView(row: MessageViewRow): MessageView {
     sequence: row.sequence,
     senderKind: row.sender_kind,
     senderUserId: row.sender_user_id,
+    senderAgentId: row.sender_agent_id,
     senderDisplayName:
       row.sender_kind === "ai"
-        ? ArtificialIntelligenceSenderName
+        ? (row.sender_display_name ?? ArtificialIntelligenceSenderName)
         : row.sender_display_name,
     content: row.content,
     status: row.status,

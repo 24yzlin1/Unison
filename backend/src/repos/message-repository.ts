@@ -3,11 +3,12 @@ import type { MessageRow, MessageViewRow } from "@/types/message.js";
 
 const MESSAGE_SELECT: string = `
   SELECT messages.id, messages.room_id, messages.sequence, messages.sender_kind,
-         messages.sender_user_id, messages.content, messages.status,
-         messages.client_message_identifier, messages.created_at,
-         users.display_name AS sender_display_name
+         messages.sender_user_id, messages.sender_agent_id, messages.content,
+         messages.status, messages.client_message_identifier, messages.created_at,
+         COALESCE(users.display_name, agents.name) AS sender_display_name
   FROM messages
   LEFT JOIN users ON users.id = messages.sender_user_id
+  LEFT JOIN agents ON agents.agent_id = messages.sender_agent_id
 `;
 
 export function readLatestSequence(
@@ -28,8 +29,8 @@ export function insertMessage(
 ): void {
   connection
     .prepare(
-      `INSERT INTO messages (id, room_id, sequence, sender_kind, sender_user_id, content, status, client_message_identifier, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO messages (id, room_id, sequence, sender_kind, sender_user_id, sender_agent_id, content, status, client_message_identifier, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       message.id,
@@ -37,6 +38,7 @@ export function insertMessage(
       message.sequence,
       message.sender_kind,
       message.sender_user_id,
+      message.sender_agent_id,
       message.content,
       message.status,
       message.client_message_identifier,

@@ -4,10 +4,21 @@ import { dirname } from "node:path";
 
 export type DatabaseConnection = Database.Database;
 
-// Bumping this value rebuilds the local database. The group chat product has no
-// migration path from the previous version-arbitration schema, so the rewrite
-// starts from a clean file layout instead of carrying dead tables forward.
-const CURRENT_SCHEMA_VERSION: number = 1;
+// TODO(member B, P2 3.6): schema version 3 (additive, never destructive) must
+// add the shared message-channel state:
+//   - log columns per channel: sequence_number, client_message_id, in_reply_to,
+//     trace_id, pending_persist;
+//   - per-member delivery cursors (last_seen_sequence_number, max-merged across
+//     devices);
+//   - online connection leases (connection_id, user_id, gateway_id, expires_at);
+//   - per-room/conversation lease locks (lock_type, holder_gateway_id,
+//     expires_at) replacing the in-process generation mutex;
+//   - a materialization backlog table for "broadcast but not materialized"
+//     reconciliation. No external middleware: SQLite stays the replay source.
+// Version 2 introduces the P2 tables (agents, conversations, summaries) and the
+// `sender_agent_id` message column. Existing version-1 databases are migrated
+// additively; only a database created before version 1 is rebuilt from scratch.
+const CURRENT_SCHEMA_VERSION: number = 2;
 
 export function openDatabase(databasePath: string): DatabaseConnection {
   mkdirSync(dirname(databasePath), { recursive: true });
@@ -18,26 +29,8 @@ export function openDatabase(databasePath: string): DatabaseConnection {
   return connection;
 }
 
-export function initializeSchema(connection: DatabaseConnection): void {
-  const installedVersion: number = connection.pragma("user_version", {
-    simple: true,
-  }) as number;
-  if (installedVersion >= CURRENT_SCHEMA_VERSION) return;
-
+function createVersionOneSchema(connection: DatabaseConnection): void {
   connection.exec(`
-    DROP TABLE IF EXISTS messages;
-    DROP TABLE IF EXISTS room_members;
-    DROP TABLE IF EXISTS rooms;
-    DROP TABLE IF EXISTS counters;
-    DROP TABLE IF EXISTS users;
-
-    DROP TABLE IF EXISTS generation_tasks;
-    DROP TABLE IF EXISTS instance_heartbeats;
-    DROP TABLE IF EXISTS stream_chunks;
-    DROP TABLE IF EXISTS version_log;
-    DROP TABLE IF EXISTS records;
-    DROP TABLE IF EXISTS endpoints;
-
     CREATE TABLE users (
       id TEXT PRIMARY KEY,
       display_name TEXT NOT NULL,
@@ -89,6 +82,115 @@ export function initializeSchema(connection: DatabaseConnection): void {
     CREATE INDEX room_members_user_id_index ON room_members (user_id);
     CREATE INDEX messages_room_id_index ON messages (room_id);
   `);
+}
+
+function createVersionTwoSchema(connection: DatabaseConnection): void {
+  connection.exec(`
+    CREATE TABLE agents (
+      agent_id TEXT PRIMARY KEY,
+      owner_user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      persona TEXT NOT NULL,
+      reply_frequency INTEGER NOT NULL CHECK (reply_frequency BETWEEN 1 AND 100),
+      created_at TEXT NOT NULL,
+      destroyed_at TEXT
+    );
+
+    CREATE TABLE room_agents (
+      room_id TEXT NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
+      agent_id TEXT NOT NULL REFERENCES agents (agent_id) ON DELETE CASCADE,
+      joined_at TEXT NOT NULL,
+      PRIMARY KEY (room_id, agent_id)
+    );
+
+    CREATE TABLE conversations (
+      conversation_id TEXT PRIMARY KEY,
+      member_a_id TEXT NOT NULL,
+      member_b_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      invalidated_at TEXT
+    );
+
+    CREATE TABLE conversation_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL REFERENCES conversations (conversation_id) ON DELETE CASCADE,
+      sequence INTEGER NOT NULL,
+      sender_kind TEXT NOT NULL CHECK (sender_kind IN ('user', 'ai')),
+      sender_user_id TEXT REFERENCES users (id) ON DELETE SET NULL,
+      content TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('complete', 'failed')),
+      client_message_identifier TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE (conversation_id, sequence),
+      UNIQUE (conversation_id, sender_user_id, client_message_identifier)
+    );
+
+    CREATE TABLE agent_messages (
+      id TEXT PRIMARY KEY,
+      agent_id TEXT NOT NULL REFERENCES agents (agent_id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      sequence INTEGER NOT NULL,
+      sender_kind TEXT NOT NULL CHECK (sender_kind IN ('user', 'ai')),
+      sender_user_id TEXT REFERENCES users (id) ON DELETE SET NULL,
+      content TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('complete', 'failed')),
+      client_message_identifier TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE (agent_id, user_id, sequence),
+      UNIQUE (agent_id, user_id, sender_user_id, client_message_identifier)
+    );
+
+    CREATE TABLE room_summaries (
+      room_id TEXT PRIMARY KEY REFERENCES rooms (id) ON DELETE CASCADE,
+      content TEXT NOT NULL,
+      generated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX agents_owner_user_id_index ON agents (owner_user_id);
+    CREATE INDEX room_agents_agent_id_index ON room_agents (agent_id);
+    CREATE UNIQUE INDEX conversations_active_pair_index
+      ON conversations (member_a_id, member_b_id)
+      WHERE invalidated_at IS NULL;
+    CREATE INDEX conversations_member_a_id_index ON conversations (member_a_id);
+    CREATE INDEX conversations_member_b_id_index ON conversations (member_b_id);
+    CREATE INDEX conversation_messages_conversation_id_index
+      ON conversation_messages (conversation_id);
+    CREATE INDEX agent_messages_agent_user_index
+      ON agent_messages (agent_id, user_id);
+
+    ALTER TABLE messages ADD COLUMN sender_agent_id TEXT REFERENCES agents (agent_id) ON DELETE SET NULL;
+  `);
+}
+
+export function initializeSchema(connection: DatabaseConnection): void {
+  const installedVersion: number = connection.pragma("user_version", {
+    simple: true,
+  }) as number;
+  if (installedVersion >= CURRENT_SCHEMA_VERSION) {
+    return;
+  }
+
+  if (installedVersion < 1) {
+    connection.exec(`
+      DROP TABLE IF EXISTS messages;
+      DROP TABLE IF EXISTS room_members;
+      DROP TABLE IF EXISTS rooms;
+      DROP TABLE IF EXISTS counters;
+      DROP TABLE IF EXISTS users;
+
+      DROP TABLE IF EXISTS generation_tasks;
+      DROP TABLE IF EXISTS instance_heartbeats;
+      DROP TABLE IF EXISTS stream_chunks;
+      DROP TABLE IF EXISTS version_log;
+      DROP TABLE IF EXISTS records;
+      DROP TABLE IF EXISTS endpoints;
+    `);
+    createVersionOneSchema(connection);
+  }
+
+  if (installedVersion < 2) {
+    createVersionTwoSchema(connection);
+  }
 
   connection.pragma(`user_version = ${CURRENT_SCHEMA_VERSION}`);
 }

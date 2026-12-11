@@ -17,6 +17,7 @@
   import {
     RiArrowLeftLine,
     RiCameraLine,
+    RiFileCopyLine,
     RiKey2Line,
     RiLoader4Line,
     RiMenu2Line,
@@ -27,6 +28,11 @@
   import Home from "@/pages/Home.svelte";
   import Rooms from "@/pages/rooms/Rooms.svelte";
   import Room from "@/pages/rooms/Room.svelte";
+  import RoomManage from "@/pages/rooms/RoomManage.svelte";
+  import Conversations from "@/pages/conversations/Conversations.svelte";
+  import Conversation from "@/pages/conversations/Conversation.svelte";
+  import Agents from "@/pages/agents/Agents.svelte";
+  import AgentChat from "@/pages/agents/AgentChat.svelte";
   import { identity } from "@/common/stores/identity.svelte";
   import { formatDateTime } from "@/common/utils/datetime";
 
@@ -46,6 +52,8 @@
       entries: [
         { label: "首页", path: "/" },
         { label: "房间", path: "/rooms" },
+        { label: "私聊", path: "/conversations" },
+        { label: "智能体", path: "/agents" },
       ],
     },
   ];
@@ -53,7 +61,12 @@
   const routes: RouteDefinition = {
     "/": Home,
     "/rooms": Rooms,
+    "/rooms/:roomId/manage": RoomManage,
     "/rooms/:roomId": Room,
+    "/conversations": Conversations,
+    "/conversations/:conversationId": Conversation,
+    "/agents": Agents,
+    "/agents/:agentId": AgentChat,
     "*": Home,
   };
 
@@ -92,7 +105,6 @@
   });
 
   function goTo(path: string): void {
-    isShowMenu = false;
     push(path);
   }
 
@@ -125,6 +137,21 @@
       toast.error("读取图片失败。");
     };
     reader.readAsDataURL(file);
+  }
+
+  async function copyToClipboard(
+    value: string,
+    successMessage: string,
+  ): Promise<void> {
+    if (value.length === 0) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(successMessage);
+    } catch {
+      toast.error("复制失败，请手动选择。");
+    }
   }
 
   async function handleRenew(): Promise<void> {
@@ -228,7 +255,7 @@
 </Drawer.Root>
 
 <Drawer.Root bind:open={isShowUser}>
-  <Drawer.Content class={["px-8", "h-[67vh]", "overflow-y-auto"]}>
+  <Drawer.Content class={["px-8", "h-[67vh]"]}>
     {#if identity.user}
       <Drawer.Title class={["px-4", "py-8"]}>
         <Item.Root variant="muted">
@@ -288,6 +315,33 @@
       <div class={["h-full", "flex", "flex-col", "gap-2", "overflow-y-scroll"]}>
         <Item.Root class={["px-0"]}>
           <Item.Media class={["size-8"]}>
+            <RiKey2Line class={["size-4"]} />
+          </Item.Media>
+          <Item.Content>
+            <Item.Title>用户 ID</Item.Title>
+            <Item.Description class={["break-all", "font-mono", "text-xs"]}>
+              {identity.user?.userId ?? ""}
+            </Item.Description>
+          </Item.Content>
+          <Item.Actions>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="复制用户 ID"
+              title="复制用户 ID"
+              onclick={() =>
+                void copyToClipboard(
+                  identity.user?.userId ?? "",
+                  "用户 ID 已复制。",
+                )}
+            >
+              <RiFileCopyLine />
+            </Button>
+          </Item.Actions>
+        </Item.Root>
+
+        <Item.Root class={["px-0"]}>
+          <Item.Media class={["size-8"]}>
             <RiTimeLine class={["size-4"]} />
           </Item.Media>
           <Item.Content>
@@ -303,18 +357,6 @@
           <Item.Content>
             <Item.Title>有效期至</Item.Title>
             <Item.Description>{expiresAtText}</Item.Description>
-          </Item.Content>
-        </Item.Root>
-
-        <Item.Root class={["px-0"]}>
-          <Item.Media class={["size-8"]}>
-            <RiKey2Line class={["size-4"]} />
-          </Item.Media>
-          <Item.Content>
-            <Item.Title>Token</Item.Title>
-            <Item.Description class={["break-all", "font-mono", "text-xs"]}>
-              {identity.token}
-            </Item.Description>
           </Item.Content>
         </Item.Root>
       </div>

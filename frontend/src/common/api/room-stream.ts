@@ -1,5 +1,5 @@
 import { endpoints } from "./endpoints";
-import { resolveApiUrl } from "./rest-client";
+import { openEventStream, readEventData } from "./event-stream";
 import type {
   AiTypingEvent,
   MemberJoinedEvent,
@@ -17,23 +17,13 @@ export interface RoomStreamHandlers {
   onConnectionError: () => void;
 }
 
-function readEventData<T>(event: Event): T | null {
-  const messageEvent = event as MessageEvent<string>;
-  try {
-    return JSON.parse(messageEvent.data) as T;
-  } catch {
-    return null;
-  }
-}
-
 export function openRoomStream(
   roomId: string,
   afterSequence: number,
   handlers: RoomStreamHandlers,
 ): EventSource {
-  const source: EventSource = new EventSource(
-    resolveApiUrl(endpoints.roomStream(roomId, afterSequence)),
-    { withCredentials: true },
+  const source: EventSource = openEventStream(
+    endpoints.roomStream(roomId, afterSequence),
   );
 
   source.addEventListener("message-created", (event: Event) => {

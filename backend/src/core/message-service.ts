@@ -52,14 +52,25 @@ export interface MessageService {
     roomId: string,
     content: string,
     status: MessageStatus,
+    senderAgentId?: string | null,
+    senderDisplayName?: string | null,
   ): MessageView | null;
 }
 
+// TODO(member B, P2 3.6): make sending log-first:
+//   - append the immutable log row, take the authoritative sequenceNumber,
+//     broadcast immediately, then materialize read models asynchronously
+//     (pendingPersist tracks the latter);
+//   - AI/agent replies share the same sequence axis and carry inReplyTo;
+//   - dedupe by clientMessageId; delivery dedupe by connectionId + after;
+//   - when the database is unavailable, buffer locally and never broadcast
+//     without a sequenceNumber.
 function insertMessageWithNextSequence(
   connection: DatabaseConnection,
   roomId: string,
   senderKind: SenderKind,
   senderUserId: string | null,
+  senderAgentId: string | null,
   content: string,
   status: MessageStatus,
   clientMessageIdentifier: string | null,
@@ -72,6 +83,7 @@ function insertMessageWithNextSequence(
       sequence,
       sender_kind: senderKind,
       sender_user_id: senderUserId,
+      sender_agent_id: senderAgentId,
       content,
       status,
       client_message_identifier: clientMessageIdentifier,
@@ -158,6 +170,7 @@ export function createMessageService(
       roomId,
       "user",
       user.id,
+      null,
       content,
       "complete",
       clientMessageIdentifier,
@@ -175,24 +188,29 @@ export function createMessageService(
     roomId: string,
     content: string,
     status: MessageStatus,
+    senderAgentId: string | null = null,
+    senderDisplayName: string | null = null,
   ): MessageView | null {
     const room = connection
       .prepare("SELECT id FROM rooms WHERE id = ? AND destroyed_at IS NULL")
       .get(roomId) as { id: string } | undefined;
-    if (room === undefined) return null;
+    if (room === undefined) {
+      return null;
+    }
 
     const message: MessageRow = insertMessageWithNextSequence(
       connection,
       roomId,
       "ai",
       null,
+      senderAgentId,
       content,
       status,
       null,
     );
     const view: MessageView = toMessageView({
       ...message,
-      sender_display_name: null,
+      sender_display_name: senderAgentId === null ? null : senderDisplayName,
     });
     streamHub.broadcastMessage(view);
     return view;

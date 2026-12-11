@@ -35,21 +35,28 @@ function loadDotEnvFile(path: string): void {
   }
   for (const line of content.split("\n")) {
     const trimmed: string = line.trim();
-    if (trimmed.length === 0 || trimmed.startsWith("#")) continue;
+    if (trimmed.length === 0 || trimmed.startsWith("#")) {
+      continue;
+    }
     const separatorIndex: number = trimmed.indexOf("=");
-    if (separatorIndex <= 0) continue;
+    if (separatorIndex <= 0) {
+      continue;
+    }
     const key: string = trimmed.slice(0, separatorIndex).trim();
     const value: string = trimmed.slice(separatorIndex + 1).trim();
-    if (process.env[key] === undefined) process.env[key] = value;
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
   }
 }
 
 function parseRequiredString(value: string | undefined, key: string): string {
   const candidate: string = (value ?? "").trim();
-  if (candidate.length === 0)
+  if (candidate.length === 0) {
     throw new Error(
       `The ${key} value is missing. Set ${key} in the environment.`,
     );
+  }
   return candidate;
 }
 
@@ -87,10 +94,13 @@ function parseNumberWithRange(
   integerOnly: boolean,
 ): number {
   const candidate: string = (value ?? "").trim();
-  if (candidate.length === 0) return fallback;
+  if (candidate.length === 0) {
+    return fallback;
+  }
   const parsed: number = Number(candidate);
-  if (!Number.isFinite(parsed))
+  if (!Number.isFinite(parsed)) {
     throw new Error(`The ${key} value is invalid. Set ${key} to a number.`);
+  }
   if (integerOnly && !Number.isInteger(parsed)) {
     throw new Error(`The ${key} value is invalid. Set ${key} to an integer.`);
   }

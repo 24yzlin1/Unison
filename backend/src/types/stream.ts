@@ -1,4 +1,4 @@
-import type { RoomMemberView } from "@/types/room.js";
+import type { RoomMemberKind, RoomMemberView } from "@/types/room.js";
 
 export type StreamEventName =
   | "message-created"
@@ -19,7 +19,8 @@ export interface MemberJoinedEvent {
 
 export interface MemberLeftEvent {
   roomId: string;
-  userId: string;
+  memberKind: RoomMemberKind;
+  memberId: string;
 }
 
 export interface RoomDestroyedEvent {

@@ -23,9 +23,53 @@ export {
 export { listRoomMessages, sendRoomMessage } from "./room-messages";
 export { openRoomStream } from "./room-stream";
 export type { RoomStreamHandlers } from "./room-stream";
+export { addRoomMember, removeRoomMember } from "./room-members";
+export { getRoomSummary, regenerateRoomSummary } from "./room-summary";
+export {
+  createConversation,
+  getConversationDetail,
+  leaveConversation,
+  listConversations,
+} from "./conversations";
+export {
+  listConversationMessages,
+  sendConversationMessage,
+} from "./conversation-messages";
+export { openConversationStream } from "./conversation-stream";
+export type { ConversationStreamHandlers } from "./conversation-stream";
+export {
+  createAgent,
+  destroyAgent,
+  getAgentDetail,
+  listAgents,
+} from "./agents";
+export { listAgentMessages, sendAgentMessage } from "./agent-messages";
+export { openAgentStream } from "./agent-stream";
+export type { AgentStreamHandlers } from "./agent-stream";
 export { ApiError } from "./types";
 export type {
+  AgentCreationPayload,
+  AgentDestructionPayload,
+  AgentDetailPayload,
+  AgentListPayload,
+  AgentMessageCreationPayload,
+  AgentMessageListPayload,
+  AgentMessageView,
+  AgentTypingEvent,
+  AgentView,
   AiTypingEvent,
+  ChatMessageView,
+  ConversationCreationPayload,
+  ConversationDetailPayload,
+  ConversationInvalidatedEvent,
+  ConversationLeavePayload,
+  ConversationListPayload,
+  ConversationMemberView,
+  ConversationMessageCreationPayload,
+  ConversationMessageListPayload,
+  ConversationMessageView,
+  ConversationSummary,
+  ConversationView,
   DestroyIdentityPayload,
   IdentityPayload,
   MemberJoinedEvent,
@@ -42,8 +86,13 @@ export type {
   RoomJoinPayload,
   RoomLeavePayload,
   RoomListPayload,
+  RoomMemberAdditionPayload,
+  RoomMemberKind,
+  RoomMemberRemovalPayload,
   RoomMemberView,
   RoomSummary,
+  RoomSummaryContentPayload,
+  RoomSummaryContentView,
   RoomView,
   UserView,
 } from "./types";

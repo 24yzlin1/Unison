@@ -28,6 +28,10 @@ function readRoomId(request: Request): string {
   return String(request.params["roomId"] ?? "");
 }
 
+// TODO(member B, P2 3.5): align the query parameter with the frozen `after`
+// cursor (it is currently `afterSequence`), keep incremental reads on the same
+// log used by SSE, and add `PUT /rooms/:roomId/cursor` with max-merged
+// lastSeenSequenceNumber semantics.
 export function createMessageRouter(
   dependencies: MessageRouterDependencies,
 ): Router {

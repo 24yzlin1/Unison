@@ -30,6 +30,9 @@ function readRoomId(request: Request): string {
   return String(request.params["roomId"] ?? "");
 }
 
+// TODO(member B/C, P2 3.5): add `PUT /rooms/:roomId/cursor` (max-merged
+// lastSeenSequenceNumber) and expose lastSequenceNumber / unreadCount in the
+// room list payload; keep room messages on the shared replay log.
 export function createRoomRouter(dependencies: RoomRouterDependencies): Router {
   const router: Router = Router();
 

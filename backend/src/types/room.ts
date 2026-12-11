@@ -35,11 +35,34 @@ export interface RoomView {
   isOwner: boolean;
 }
 
+// Members are unified across human users and agents. `memberId` is a user id
+// when `memberKind` is "user" and an agent id when it is "agent".
+export type RoomMemberKind = "user" | "agent";
+
 export interface RoomMemberView {
-  userId: string;
+  memberKind: RoomMemberKind;
+  memberId: string;
   displayName: string;
   joinedAt: string;
   isOwner: boolean;
+}
+
+export interface RoomMemberAdditionResult {
+  member: RoomMemberView;
+  duplicate: boolean;
+}
+
+export interface RoomMemberRemovalResult {
+  removed: boolean;
+}
+
+export interface RoomSummaryContentView {
+  content: string;
+  generatedAt: string;
+}
+
+export interface RoomSummaryContentResult {
+  summary: RoomSummaryContentView | null;
 }
 
 export interface RoomSummary {

@@ -81,10 +81,14 @@ export function parseOptionalStringField(
   source: unknown,
   fieldName: string,
 ): string | undefined {
-  if (typeof source !== "object" || source === null) return undefined;
+  if (typeof source !== "object" || source === null) {
+    return undefined;
+  }
   const record = source as Record<string, unknown>;
   const value = record[fieldName];
-  if (value === undefined || value === null) return undefined;
+  if (value === undefined || value === null) {
+    return undefined;
+  }
   if (typeof value !== "string") {
     throw new BusinessError(
       ErrorCode.InvalidRequest,
@@ -102,7 +106,9 @@ export function parseNumberQuery(
   maximum: number,
 ): number {
   const value: unknown = request.query[fieldName];
-  if (value === undefined) return fallback;
+  if (value === undefined) {
+    return fallback;
+  }
   if (typeof value !== "string") {
     throw new BusinessError(
       ErrorCode.InvalidRequest,
@@ -124,13 +130,19 @@ export function readCookie(
   cookieName: string,
 ): string | null {
   const header: string | undefined = request.header("cookie");
-  if (header === undefined) return null;
+  if (header === undefined) {
+    return null;
+  }
   for (const part of header.split(";")) {
     const trimmedPart: string = part.trim();
     const separatorIndex: number = trimmedPart.indexOf("=");
-    if (separatorIndex <= 0) continue;
+    if (separatorIndex <= 0) {
+      continue;
+    }
     const key: string = trimmedPart.slice(0, separatorIndex);
-    if (key !== cookieName) continue;
+    if (key !== cookieName) {
+      continue;
+    }
     const rawValue: string = trimmedPart.slice(separatorIndex + 1);
     try {
       return decodeURIComponent(rawValue);

@@ -72,7 +72,9 @@ export function requireRoomMembership(
   userId: string,
 ): RoomRow {
   const room: RoomRow | null = findRoom(connection, roomId);
-  if (room === null) throw notFound("The room does not exist.");
+  if (room === null) {
+    throw notFound("The room does not exist.");
+  }
   if (findRoomMember(connection, roomId, userId) === null) {
     throw forbidden("You are not a member of this room.");
   }
@@ -101,7 +103,8 @@ function buildRoomMemberView(
   joinedAt: string,
 ): RoomMemberView {
   return {
-    userId: user.id,
+    memberKind: "user",
+    memberId: user.id,
     displayName: user.display_name,
     joinedAt,
     isOwner: room.owner_user_id === user.id,
@@ -188,6 +191,10 @@ export function createRoomService(
     return { room: buildRoomView(room, owner.id, 1) };
   }
 
+  // TODO(member B/C, P2 3.3/3.6): room summaries must derive lastSequenceNumber
+  // and unreadCount from the member cursor (lastSeenSequenceNumber) and the
+  // shared log instead of a second query path. Summary regeneration is a
+  // derived view rebuildable by replaying the log.
   function listRooms(userId: string): RoomListResult {
     const summaryRows: RoomSummaryRow[] = listRoomSummaries(connection, userId);
     const rooms = summaryRows.map((row) => {
@@ -225,7 +232,9 @@ export function createRoomService(
 
   function joinRoom(user: UserRow, roomId: string): RoomJoinResult {
     const room: RoomRow | null = findRoom(connection, roomId);
-    if (room === null) throw notFound("The room does not exist.");
+    if (room === null) {
+      throw notFound("The room does not exist.");
+    }
     if (findRoomMember(connection, roomId, user.id) !== null) {
       return {
         room: buildRoomView(
@@ -254,13 +263,15 @@ export function createRoomService(
       );
     }
     deleteRoomMember(connection, roomId, userId);
-    streamHub.broadcastMemberLeft(roomId, userId);
+    streamHub.broadcastMemberLeft(roomId, "user", userId);
     return { left: true };
   }
 
   function destroyRoom(userId: string, roomId: string): RoomDestroyResult {
     const room: RoomRow | null = findRoom(connection, roomId);
-    if (room === null) throw notFound("The room does not exist.");
+    if (room === null) {
+      throw notFound("The room does not exist.");
+    }
     if (room.owner_user_id !== userId) {
       throw forbidden("Only the room owner can delete the room.");
     }

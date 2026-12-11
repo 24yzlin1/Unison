@@ -50,10 +50,13 @@
 
   const filteredRooms = $derived(
     rooms.filter((summary: RoomSummary): boolean => {
-      if (filter === "available") {
-        return summary.room.destroyedAt === null;
+      if (filter === "created") {
+        return summary.room.isOwner;
       }
-      if (filter === "destroyed") {
+      if (filter === "joined") {
+        return !summary.room.isOwner;
+      }
+      if (filter === "invalid") {
         return summary.room.destroyedAt !== null;
       }
       return true;
@@ -102,6 +105,9 @@
     reader.readAsDataURL(file);
   }
 
+  // TODO(member B/E, P2 3.3/3.6): render the list preview and unread count from
+  // the channel-derived lastSequenceNumber / unreadCount instead of a second
+  // query or polling path.
   async function loadRooms(): Promise<void> {
     // TODO: loading state.
     try {
@@ -129,11 +135,23 @@
       return;
     }
     if (summary.room.destroyedAt !== null) {
-      toast.error("房间已销毁，无法进入。");
+      toast.error("房间已失效，无法进入。");
       return;
     }
     isShowDetail = false;
     void push(`/rooms/${summary.room.id}`);
+  }
+
+  function manageRoom(summary: RoomSummary | null): void {
+    if (summary === null) {
+      return;
+    }
+    if (summary.room.destroyedAt !== null) {
+      toast.error("房间已失效，无法管理。");
+      return;
+    }
+    isShowDetail = false;
+    void push(`/rooms/${summary.room.id}/manage`);
   }
 
   async function handleJoin(): Promise<void> {
@@ -224,8 +242,9 @@
   <Tabs.Root bind:value={filter}>
     <Tabs.List>
       <Tabs.Trigger value="all">全部</Tabs.Trigger>
-      <Tabs.Trigger value="available">可用</Tabs.Trigger>
-      <Tabs.Trigger value="destroyed">已销毁</Tabs.Trigger>
+      <Tabs.Trigger value="created">我创建的</Tabs.Trigger>
+      <Tabs.Trigger value="joined">我加入的</Tabs.Trigger>
+      <Tabs.Trigger value="invalid">已失效</Tabs.Trigger>
     </Tabs.List>
   </Tabs.Root>
 
@@ -243,22 +262,21 @@
 <div class={["flex", "flex-col", "gap-2", "px-2", "py-4"]}>
   {#each filteredRooms as summary (summary.room.id)}
     <Item.Root class={["click-link"]} onclick={() => enterRoom(summary)}>
-      <Item.Media>
+      <Item.Media class={["relative"]}>
         <Avatar.Root>
           <Avatar.Image src={roomAvatars.avatarUrl(summary.room.id)} alt="" />
           <Avatar.Fallback>{roomInitial(summary.room.name)}</Avatar.Fallback>
         </Avatar.Root>
+        {#if summary.room.destroyedAt !== null}
+          <Badge variant="secondary" class={["absolute", "-top-1", "-right-1"]}>
+            已失效
+          </Badge>
+        {/if}
       </Item.Media>
       <Item.Content>
-        <Item.Title class={["flex", "items-center", "gap-2"]}>
-          <span class={["truncate"]}>{summary.room.name}</span>
-          {#if summary.room.destroyedAt !== null}
-            <Badge variant="secondary">已销毁</Badge>
-          {/if}
-        </Item.Title>
+        <Item.Title class={["truncate"]}>{summary.room.name}</Item.Title>
         <Item.Description class={["line-clamp-1"]}>
-          {summary.lastMessage?.content ?? "暂无消息"} · {summary.room
-            .memberCount} 人
+          {summary.lastMessage?.content ?? "暂无消息"}
         </Item.Description>
       </Item.Content>
       <Item.Actions>
@@ -437,7 +455,7 @@
             <Item.Description>
               {detailRoom.room.destroyedAt === null
                 ? "可用"
-                : `已销毁 · ${formatDateTime(detailRoom.room.destroyedAt)}`}
+                : `已失效 · ${formatDateTime(detailRoom.room.destroyedAt)}`}
             </Item.Description>
           </Item.Content>
         </Item.Root>
@@ -448,9 +466,9 @@
           <Button
             class={["flex-1"]}
             disabled={detailRoom.room.destroyedAt !== null}
-            onclick={() => enterRoom(detailRoom)}
+            onclick={() => manageRoom(detailRoom)}
           >
-            进入房间
+            管理
           </Button>
           {#if detailRoom.room.isOwner && detailRoom.room.destroyedAt === null}
             <Button

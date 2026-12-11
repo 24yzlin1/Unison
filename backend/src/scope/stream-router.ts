@@ -23,11 +23,18 @@ function readRoomId(request: Request): string {
 }
 
 function parseSequenceText(value: string | undefined): number {
-  if (value === undefined) return 0;
+  if (value === undefined) {
+    return 0;
+  }
   const parsed: number = Number.parseInt(value, 10);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
+// TODO(member B, P2 3.6): before adding a connection, write the shared presence
+// lease (connectionId, userId, gatewayId, expiresAt) and start the heartbeat;
+// release it on close. Treat the query `after` parameter and Last-Event-ID as
+// the same replay cursor over the shared message log. Lease expiry only
+// switches delivery to offline replay; it must not change membership.
 export function createStreamRouter(
   dependencies: StreamRouterDependencies,
 ): Router {

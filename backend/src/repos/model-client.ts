@@ -31,13 +31,21 @@ function buildChatCompletionsUrl(baseUrl: string): string {
 }
 
 function readCompletionContent(payload: unknown): string | null {
-  if (typeof payload !== "object" || payload === null) return null;
+  if (typeof payload !== "object" || payload === null) {
+    return null;
+  }
   const choicesValue = (payload as Record<string, unknown>)["choices"];
-  if (!Array.isArray(choicesValue) || choicesValue.length === 0) return null;
+  if (!Array.isArray(choicesValue) || choicesValue.length === 0) {
+    return null;
+  }
   const firstChoice: unknown = choicesValue[0];
-  if (typeof firstChoice !== "object" || firstChoice === null) return null;
+  if (typeof firstChoice !== "object" || firstChoice === null) {
+    return null;
+  }
   const messageValue = (firstChoice as Record<string, unknown>)["message"];
-  if (typeof messageValue !== "object" || messageValue === null) return null;
+  if (typeof messageValue !== "object" || messageValue === null) {
+    return null;
+  }
   const contentValue = (messageValue as Record<string, unknown>)["content"];
   return typeof contentValue === "string" ? contentValue : null;
 }
@@ -87,8 +95,9 @@ export function createModelClient(options: ModelClientOptions): ModelClient {
       }
       return content;
     } catch (error) {
-      if (request.signal.aborted)
-        throw new Error("The model request was cancelled.");
+      if (request.signal.aborted) {
+        throw new Error("The model request was cancelled.", { cause: error });
+      }
       throw error;
     } finally {
       clearTimeout(timeoutHandle);

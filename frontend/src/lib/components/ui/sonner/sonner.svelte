@@ -10,14 +10,14 @@
   import RiInformationLine from "remixicon-svelte/icons/information-line";
   import RiCloseCircleLine from "remixicon-svelte/icons/close-circle-line";
 
-  let { ...restProps }: SonnerProps = $props();
+  const { ...restProps }: SonnerProps = $props();
 </script>
 
 <Sonner
-  theme={mode.current}
+  {...restProps}
+  theme={mode.current ?? "system"}
   class="toaster group"
   style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
-  {...restProps}
 >
   {#snippet loadingIcon()}
     <RiLoaderLine class="size-4 animate-spin" />

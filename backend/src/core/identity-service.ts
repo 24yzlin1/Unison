@@ -131,6 +131,10 @@ export function createIdentityService(
     ).toISOString();
   }
 
+  // TODO(member B, P2 3.6.6): presence leases are independent of identity and
+  // membership. Lease expiry only switches delivery to offline replay; it must
+  // not remove members or invalidate conversations. Only leave/kick emits
+  // member-left.
   // Removing a user cascades to every room the user owns and to every message in
   // those rooms. Shared rooms keep their history: the foreign key turns the
   // sender into a null reference, which the API renders as a deleted member.
@@ -141,11 +145,16 @@ export function createIdentityService(
       userId,
     );
 
-    for (const roomId of ownedRoomIds) dependencies.abortRoomGeneration(roomId);
+    for (const roomId of ownedRoomIds) {
+      dependencies.abortRoomGeneration(roomId);
+    }
     deleteUser(connection, userId);
-    for (const roomId of ownedRoomIds) streamHub.broadcastRoomDestroyed(roomId);
-    for (const roomId of sharedRoomIds)
-      streamHub.broadcastMemberLeft(roomId, userId);
+    for (const roomId of ownedRoomIds) {
+      streamHub.broadcastRoomDestroyed(roomId);
+    }
+    for (const roomId of sharedRoomIds) {
+      streamHub.broadcastMemberLeft(roomId, "user", userId);
+    }
   }
 
   function resolveIdentity(rawDeviceSecret: string): IdentitySession {
@@ -245,7 +254,9 @@ export function createIdentityService(
       connection,
       nowIsoString(),
     );
-    for (const user of expiredUsers) removeUser(user.id);
+    for (const user of expiredUsers) {
+      removeUser(user.id);
+    }
     return expiredUsers.length;
   }
 

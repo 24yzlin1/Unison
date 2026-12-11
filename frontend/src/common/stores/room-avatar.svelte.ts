@@ -11,18 +11,6 @@ const MAXIMUM_AVATAR_BYTES: number = 2 * 1024 * 1024;
 const memoryStorage: Record<string, string> = {};
 let storageUsable = true;
 
-function readStoredValue(key: string): string | null {
-  if (!storageUsable) {
-    return memoryStorage[key] ?? null;
-  }
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    storageUsable = false;
-    return memoryStorage[key] ?? null;
-  }
-}
-
 function writeStoredValue(key: string, value: string): void {
   memoryStorage[key] = value;
   if (!storageUsable) {

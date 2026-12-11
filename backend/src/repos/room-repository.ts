@@ -97,6 +97,8 @@ export function countRoomMembers(
   connection: DatabaseConnection,
   roomId: string,
 ): number {
+  // TODO(member C): add room_agents to the member count once agents can be
+  // pulled into a room.
   const row = connection
     .prepare(
       "SELECT COUNT(*) AS member_count FROM room_members WHERE room_id = ?",
@@ -109,6 +111,8 @@ export function listRoomMembers(
   connection: DatabaseConnection,
   roomId: string,
 ): RoomMemberView[] {
+  // TODO(member C): union room_agents here so the member list returns both
+  // humans and agents in the unified RoomMemberView shape.
   const rows = connection
     .prepare(
       `SELECT room_members.user_id, users.display_name, room_members.joined_at, rooms.owner_user_id
@@ -125,7 +129,8 @@ export function listRoomMembers(
     owner_user_id: string;
   }>;
   return rows.map((row): RoomMemberView => ({
-    userId: row.user_id,
+    memberKind: "user",
+    memberId: row.user_id,
     displayName: row.display_name,
     joinedAt: row.joined_at,
     isOwner: row.user_id === row.owner_user_id,
@@ -136,6 +141,7 @@ export function listRoomSummaries(
   connection: DatabaseConnection,
   userId: string,
 ): RoomSummaryRow[] {
+  // TODO(member C): include room_agents in member_count once agents can join.
   return connection
     .prepare(
       `SELECT rooms.id, rooms.name, rooms.owner_user_id, rooms.created_at,
