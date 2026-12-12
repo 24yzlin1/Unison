@@ -7,7 +7,7 @@
   const MESSAGE_MAXIMUM_LENGTH: number = 8000;
 
   interface Props {
-    onSend: (content: string) => Promise<void>;
+    onSend: (content: string, clientMessageId: string) => Promise<void>;
   }
 
   const { onSend }: Props = $props();
@@ -15,10 +15,6 @@
   let draft = $state("");
   let sending = $state(false);
 
-  // TODO(member D, P2 3.1/3.6): emit a pending bubble keyed by clientMessageId
-  // immediately, keep the composer usable while the send is in flight, and let
-  // the page replace the pending entry once the authoritative sequenceNumber
-  // arrives.
   async function send(): Promise<void> {
     const content = draft.trim();
     if (content.length === 0 || content.length > MESSAGE_MAXIMUM_LENGTH) {
@@ -28,11 +24,15 @@
       return;
     }
     sending = true;
+    draft = "";
     try {
-      await onSend(content);
-      draft = "";
+      await onSend(content, crypto.randomUUID());
     } catch {
-      // The page reports failures through a toast; keep the draft for retry.
+      // The page reports failures through a toast. Restore only while the
+      // composer is empty, so newer typing is never overwritten.
+      if (draft.trim().length === 0) {
+        draft = content;
+      }
     } finally {
       sending = false;
     }
@@ -54,7 +54,6 @@
     maxlength={MESSAGE_MAXIMUM_LENGTH}
     class={["min-h-9"]}
     aria-label="输入消息"
-    disabled={sending}
     onkeydown={handleKeydown}
   />
   <Button

@@ -7,20 +7,20 @@
   import * as Message from "$lib/components/ui/message";
 
   import type { ChatMessageView } from "@/common/api";
+  import type { PendingChatMessage } from "@/common/components/chat/chat-session.svelte";
   import {
     groupChatMessages,
     memberInitial,
   } from "@/common/components/chat/message-grouping";
   import { identity } from "@/common/stores/identity.svelte";
 
-  // TODO(member D, P2 3.1): merge pending (clientMessageId) and confirmed
-  // (sequenceNumber) entries here so optimistic bubbles never duplicate.
   interface Props {
     messages: ChatMessageView[];
+    pendingMessages?: PendingChatMessage[];
     typingLabel: string | null;
   }
 
-  const { messages, typingLabel }: Props = $props();
+  const { messages, pendingMessages = [], typingLabel }: Props = $props();
 
   const displayGroups = $derived(
     groupChatMessages(messages, identity.user?.userId ?? null),
@@ -69,6 +69,32 @@
     {/each}
   </Message.Group>
 {/each}
+
+{#if pendingMessages.length > 0}
+  <Message.Group>
+    {#each pendingMessages as pendingMessage (pendingMessage.clientMessageId)}
+      <Message.Root align="end">
+        <Message.Avatar>
+          <Avatar.Root>
+            {#if identity.avatarUrl.length > 0}
+              <Avatar.Image src={identity.avatarUrl} alt="" />
+            {/if}
+            <Avatar.Fallback>
+              {memberInitial(identity.user?.displayName ?? "")}
+            </Avatar.Fallback>
+          </Avatar.Root>
+        </Message.Avatar>
+        <Message.Content>
+          <Bubble.Root variant="default">
+            <Bubble.Content class={["whitespace-pre-wrap", "opacity-60"]}>
+              {pendingMessage.content}
+            </Bubble.Content>
+          </Bubble.Root>
+        </Message.Content>
+      </Message.Root>
+    {/each}
+  </Message.Group>
+{/if}
 
 {#if typingLabel !== null}
   <Marker.Root role="status">

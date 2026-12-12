@@ -4,17 +4,25 @@
   import type { ChatMessageView } from "@/common/api";
   import ChatComposer from "@/common/components/chat/ChatComposer.svelte";
   import ChatMessageList from "@/common/components/chat/ChatMessageList.svelte";
+  import type { PendingChatMessage } from "@/common/components/chat/chat-session.svelte";
 
   interface Props {
     title: string;
     messages: ChatMessageView[];
+    pendingMessages?: PendingChatMessage[];
     typingLabel: string | null;
-    onSend: (content: string) => Promise<void>;
+    onSend: (content: string, clientMessageId: string) => Promise<void>;
     headerAction?: Snippet;
   }
 
-  const { title, messages, typingLabel, onSend, headerAction }: Props =
-    $props();
+  const {
+    title,
+    messages,
+    pendingMessages = [],
+    typingLabel,
+    onSend,
+    headerAction,
+  }: Props = $props();
 
   // Mirror the composer's padding trick: measure the stacked blocks and give
   // the message list the leftover height, so the composer rests on the bottom
@@ -68,7 +76,7 @@
   bind:clientHeight={listHeight}
   style:margin-bottom={`${listMargin}px`}
 >
-  <ChatMessageList {messages} {typingLabel} />
+  <ChatMessageList {messages} {pendingMessages} {typingLabel} />
 
   <div
     class={["-mt-4", "h-0"]}

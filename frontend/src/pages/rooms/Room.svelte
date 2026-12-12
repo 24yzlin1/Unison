@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import { push } from "svelte-spa-router";
   import { toast } from "svelte-sonner";
+  import { RiMore2Line } from "remixicon-svelte";
 
   import {
     ApiError,
@@ -12,98 +13,73 @@
   } from "@/common/api";
   import type { MessageView, RoomMemberView, RoomView } from "@/common/api";
   import ChatPage from "@/common/components/chat/ChatPage.svelte";
+  import { createChatSession } from "@/common/components/chat/chat-session.svelte";
+  import { Button } from "$lib/components/ui/button";
 
   const { params }: { params: Record<string, string> } = $props();
 
-  const roomId = $derived(params["roomId"] ?? "");
+  const roomId: string = $derived(params["roomId"] ?? "");
+  const AI_TYPING_LABEL: string = "Unison AI 正在输入…";
 
   let room = $state<RoomView | null>(null);
   let members = $state<RoomMemberView[]>([]);
-  let messages = $state<MessageView[]>([]);
-  let aiTyping = $state(false);
+  let typingLabel = $state<string | null>(null);
   let chatPage = $state<{ scrollToLatest: () => Promise<void> } | null>(null);
-
-  let streamSource: EventSource | null = null;
-  let streamErrorShown = false;
 
   function describeError(error: unknown, fallback: string): string {
     return error instanceof ApiError ? error.message : fallback;
   }
 
-  function appendMessage(message: MessageView): void {
-    if (
-      messages.some((entry: MessageView): boolean => entry.id === message.id)
-    ) {
-      return;
-    }
-    messages = [...messages, message].sort(
-      (left: MessageView, right: MessageView): number =>
-        left.sequence - right.sequence,
-    );
+  function scrollToLatest(): void {
     void chatPage?.scrollToLatest();
   }
 
-  // TODO(member D, P2 3.1/3.6): reconcile reconnects from the last confirmed
-  // sequenceNumber (`after` / Last-Event-ID), drop duplicates pushed around the
-  // reconnect boundary, and surface the shared slow-consumer degradation notice.
-  function connectStream(afterSequence: number): void {
-    streamSource?.close();
-    streamSource = openRoomStream(roomId, afterSequence, {
-      onMessage: (message: MessageView): void => {
-        streamErrorShown = false;
-        aiTyping = false;
-        appendMessage(message);
-      },
-      onTyping: (event): void => {
-        aiTyping = event.active;
-        if (event.active) {
-          void chatPage?.scrollToLatest();
-        }
-      },
-      onMemberJoined: (event): void => {
-        members = [
-          ...members.filter(
+  const session = createChatSession<MessageView>({
+    openStream: (afterSequence, handlers) =>
+      openRoomStream(roomId, afterSequence, {
+        onMessage: handlers.onMessage,
+        onConnectionError: handlers.onConnectionError,
+        onTyping: (event): void => {
+          typingLabel = event.active ? AI_TYPING_LABEL : null;
+          if (event.active) {
+            scrollToLatest();
+          }
+        },
+        onMemberJoined: (event): void => {
+          members = [
+            ...members.filter(
+              (member: RoomMemberView): boolean =>
+                !(
+                  member.memberKind === event.member.memberKind &&
+                  member.memberId === event.member.memberId
+                ),
+            ),
+            event.member,
+          ];
+        },
+        onMemberLeft: (event): void => {
+          members = members.filter(
             (member: RoomMemberView): boolean =>
               !(
-                member.memberKind === event.member.memberKind &&
-                member.memberId === event.member.memberId
+                member.memberKind === event.memberKind &&
+                member.memberId === event.memberId
               ),
-          ),
-          event.member,
-        ];
-      },
-      onMemberLeft: (event): void => {
-        members = members.filter(
-          (member: RoomMemberView): boolean =>
-            !(
-              member.memberKind === event.memberKind &&
-              member.memberId === event.memberId
-            ),
-        );
-      },
-      onRoomDestroyed: (): void => {
-        streamSource?.close();
-        toast.error("房间已被销毁。");
-        void push("/rooms");
-      },
-      onConnectionError: (): void => {
-        if (streamErrorShown) {
-          return;
-        }
-        streamErrorShown = true;
-        toast.error("房间连接中断，正在尝试重连…");
-      },
-    });
-  }
+          );
+        },
+        onRoomDestroyed: (): void => {
+          toast.error("房间已被销毁。");
+          void push("/rooms");
+        },
+      }),
+    sendMessage: (content, clientMessageId) =>
+      sendRoomMessage(roomId, content, clientMessageId).then(
+        (payload) => payload.message,
+      ),
+  });
 
-  async function send(content: string): Promise<void> {
+  async function send(content: string, clientMessageId: string): Promise<void> {
     try {
-      const payload = await sendRoomMessage(
-        roomId,
-        content,
-        crypto.randomUUID(),
-      );
-      appendMessage(payload.message);
+      await session.send(content, clientMessageId);
     } catch (error: unknown) {
       toast.error(describeError(error, "消息发送失败。"));
       throw error;
@@ -123,12 +99,8 @@
         room = detail.room;
         members = detail.members;
         const history = await listRoomMessages(roomId);
-        messages = history.messages;
-        const lastSequence: number =
-          messages.length === 0
-            ? 0
-            : (messages[messages.length - 1]?.sequence ?? 0);
-        connectStream(lastSequence);
+        const lastSequence: number = history.messages.at(-1)?.sequence ?? 0;
+        session.start(history.messages, lastSequence);
         await chatPage?.scrollToLatest();
       } catch (error: unknown) {
         toast.error(describeError(error, "进入房间失败。"));
@@ -138,15 +110,28 @@
   });
 
   onDestroy((): void => {
-    streamSource?.close();
+    session.dispose();
   });
 </script>
 
-<!-- TODO(member D): add the detail-panel button on the right of the header. -->
+{#snippet headerAction()}
+  <Button
+    variant="ghost"
+    size="icon"
+    aria-label="房间详情"
+    title="房间详情"
+    onclick={() => void push(`/rooms/${roomId}/manage`)}
+  >
+    <RiMore2Line />
+  </Button>
+{/snippet}
+
 <ChatPage
   bind:this={chatPage}
   title={room?.name ?? "房间"}
-  {messages}
-  typingLabel={aiTyping ? "Unison AI 正在输入…" : null}
+  messages={session.messages}
+  pendingMessages={session.pendingMessages}
+  {typingLabel}
   onSend={send}
+  {headerAction}
 />
